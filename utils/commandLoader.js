@@ -23,6 +23,10 @@ const groupDetails = [];
 const adminDetails = [];
 const ownerDetails = [];
 
+// command name -> every name its handler answers to (itself included)
+const aliasMap = new Map();
+const aliasesOf = (c) => aliasMap.get(c) || [c];
+
 const loadCommands = async (dirPath, commandsObj, cmdDetails) => {
   let filenames = await readdir(dirPath);
   for (const file of filenames) {
@@ -61,6 +65,7 @@ const loadCommands = async (dirPath, commandsObj, cmdDetails) => {
         cmdDetails.push({ cmd: cmd_info.cmd, desc: cmd_info.desc, usage: cmd_info.usage });
         for (let c of cmd_info.cmd) {
           commandsObj[c] = cmd_info.handler;
+          aliasMap.set(c, cmd_info.cmd);
         }
       } catch (error) {
         console.error(`❌ Error loading ${file}:`, error.message);
@@ -107,6 +112,7 @@ export {
   commandsAdmins,
   commandsOwners,
   cmdToText,
+  aliasesOf,
   commandsReadyPromise,
   commandsLoaded,
 };

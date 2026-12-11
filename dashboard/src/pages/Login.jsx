@@ -3,9 +3,12 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { login } from '../lib/api.js';
 import { useAuth } from '../App.jsx';
 import { reconnectWs } from '../hooks/wsClient.js';
+import { Moon, Sun } from 'lucide-react';
+import { useTheme } from '../lib/theme.jsx';
 import { Btn, ErrorBox, Field, Input, Spinner } from '../components/ui.jsx';
 
 export default function Login() {
+  const { theme, toggle } = useTheme();
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -44,8 +47,15 @@ export default function Login() {
   }
 
   return (
-    <div className='min-h-screen flex items-center justify-center p-6 bg-bg'>
-      <div className='w-full max-w-[340px] bg-s1 border border-line rounded-[18px] p-8'>
+    <div className='relative flex min-h-screen items-center justify-center bg-bg bg-[radial-gradient(ellipse_at_top,color-mix(in_srgb,var(--accent)_14%,transparent),transparent_60%)] p-6'>
+      <button
+        onClick={toggle}
+        aria-label='Toggle theme'
+        className='absolute right-4 top-4 rounded-md p-2 text-soft transition-colors hover:bg-s2 hover:text-ink'
+      >
+        {theme === 'dark' ? <Sun className='size-4' /> : <Moon className='size-4' />}
+      </button>
+      <div className='w-full max-w-[360px] rounded-2xl border border-line bg-s1 p-8 shadow-xl'>
         <div className='text-center mb-6 pb-6 border-b border-line'>
           <img
             src='/eva.jpg'

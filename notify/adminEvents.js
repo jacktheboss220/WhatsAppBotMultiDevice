@@ -1,6 +1,7 @@
 // Shared ring buffers and event bus for admin dashboard features.
 // Imported by index.js (WS broadcast), routes/admin.js (API routes),
 // and core/messages.js (command tracking).
+import { persistLog } from "../db/logs.js";
 
 const MAX_LOGS = 500;
 const MAX_ACTIVITY = 50;
@@ -22,11 +23,18 @@ function emit(event) {
   subscribers.forEach((fn) => fn(event));
 }
 
+// Error objects JSON.stringify to "{}", so keep their stack instead.
+const show = (p) =>
+  p instanceof Error ? p.stack || p.message : typeof p === "object" ? JSON.stringify(p) : String(p);
+
 export function pushLog(level, ...parts) {
-  const msg = parts.map((p) => (typeof p === "object" ? JSON.stringify(p) : String(p))).join(" ");
-  const entry = { id: ++logId, ts: Date.now(), level, msg };
+  const msg = parts.map(show).join(" ");
+  // "[recordSticker] boom" -> tag "recordSticker": the codebase's existing prefix convention.
+  const tag = /^\[([\w .:-]{1,24})\]/.exec(msg)?.[1];
+  const entry = { id: ++logId, ts: Date.now(), level, msg, ...(tag && { tag }) };
   if (logBuffer.length >= MAX_LOGS) logBuffer.shift();
   logBuffer.push(entry);
+  if (level === "warn" || level === "error") persistLog(entry);
   emit({ type: "log", entry });
 }
 

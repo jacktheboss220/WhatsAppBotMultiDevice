@@ -1,18 +1,21 @@
-import { useState, useEffect, createContext, useContext, useCallback, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, createContext, useContext, useCallback } from 'react';
+import { Toaster, toast } from 'sonner';
+import { useTheme } from './lib/theme.jsx';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Layout from './components/Layout.jsx';
 import Login from './pages/Login.jsx';
-import Dashboard from './pages/Dashboard.jsx';
-import Commands from './pages/Commands.jsx';
-import Groups from './pages/Groups.jsx';
-import Members from './pages/Members.jsx';
-import Analytics from './pages/Analytics.jsx';
-import Broadcast from './pages/Broadcast.jsx';
-import Health from './pages/Health.jsx';
-import Logs from './pages/Logs.jsx';
-import DirectMessage from './pages/DirectMessage.jsx';
-import Settings from './pages/Settings.jsx';
-import { Spinner } from './components/ui.jsx';
+const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
+const Commands = lazy(() => import('./pages/Commands.jsx'));
+const Groups = lazy(() => import('./pages/Groups.jsx'));
+const Members = lazy(() => import('./pages/Members.jsx'));
+const Analytics = lazy(() => import('./pages/Analytics.jsx'));
+const Health = lazy(() => import('./pages/Health.jsx'));
+const Logs = lazy(() => import('./pages/Logs.jsx'));
+const Message = lazy(() => import('./pages/Message.jsx'));
+const Stickers = lazy(() => import('./pages/Stickers.jsx'));
+const Scheduled = lazy(() => import('./pages/Scheduled.jsx'));
+const Settings = lazy(() => import('./pages/Settings.jsx'));
+import { Loading, Spinner } from './components/ui.jsx';
 
 // ── Contexts ───────────────────────────────────────────────────────────────────
 export const ToastCtx = createContext(null);
@@ -35,19 +38,19 @@ function AuthGuard({ children }) {
   return children;
 }
 
-// ── Toast component ────────────────────────────────────────────────────────────
-function Toast({ toasts }) {
+// Sonner toasts, themed through the same CSS variables as the rest of the app.
+function ThemedToaster() {
+  const { theme } = useTheme();
   return (
-    <div className='fixed bottom-6 right-6 z-[1000] flex flex-col gap-2 pointer-events-none'>
-      {toasts.map((t) => (
-        <div
-          key={t.id}
-          className={`min-w-[200px] max-w-[300px] rounded-[10px] border border-line bg-s2 px-4 py-2.5 text-[0.82rem] font-medium shadow-2xl border-l-[3px] ${t.ok ? 'border-l-success' : 'border-l-danger'}`}
-        >
-          {t.msg}
-        </div>
-      ))}
-    </div>
+    <Toaster
+      theme={theme}
+      position='top-center'
+      style={{
+        '--normal-bg': 'var(--bg)',
+        '--normal-text': 'var(--ink)',
+        '--normal-border': 'var(--line-hi)',
+      }}
+    />
   );
 }
 
@@ -55,8 +58,6 @@ function Toast({ toasts }) {
 export default function App() {
   const [auth, setAuth] = useState(null); // null=loading, true/false
   const [googleAuthEnabled, setGoogleAuthEnabled] = useState(false);
-  const [toasts, setToasts] = useState([]);
-  const toastId = useRef(0);
 
   useEffect(() => {
     fetch('/api/admin/me', { credentials: 'include' })
@@ -68,11 +69,7 @@ export default function App() {
       .catch(() => setAuth(false));
   }, []);
 
-  const showToast = useCallback((msg, ok = true) => {
-    const id = ++toastId.current;
-    setToasts((prev) => [...prev, { id, msg, ok }]);
-    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 3200);
-  }, []);
+  const showToast = useCallback((msg, ok = true) => (ok ? toast.success(msg) : toast.error(msg)), []);
 
   // In dev: base is '/', in prod: base is '/admin/'
   const base = import.meta.env.BASE_URL;
@@ -89,26 +86,29 @@ export default function App() {
               element={
                 <AuthGuard>
                   <Layout>
+                    <Suspense fallback={<Loading />}>
                     <Routes>
                       <Route index element={<Dashboard />} />
                       <Route path='commands' element={<Commands />} />
                       <Route path='groups' element={<Groups />} />
                       <Route path='members' element={<Members />} />
                       <Route path='analytics' element={<Analytics />} />
-                      <Route path='broadcast' element={<Broadcast />} />
                       <Route path='health' element={<Health />} />
                       <Route path='logs' element={<Logs />} />
-                      <Route path='dm' element={<DirectMessage />} />
+                      <Route path='dm' element={<Message />} />
+                      <Route path='stickers' element={<Stickers />} />
+                      <Route path='scheduled' element={<Scheduled />} />
                       <Route path='settings' element={<Settings />} />
                       <Route path='*' element={<Navigate to='/' replace />} />
                     </Routes>
+                    </Suspense>
                   </Layout>
                 </AuthGuard>
               }
             />
           </Routes>
         </BrowserRouter>
-        <Toast toasts={toasts} />
+        <ThemedToaster />
       </ToastCtx.Provider>
     </AuthCtx.Provider>
   );

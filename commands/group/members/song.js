@@ -1,4 +1,5 @@
 import fs from "fs";
+import { generateMessageIDV2 } from "baileys";
 import yts from "yt-search";
 import memoryManager from "../../../utils/memory.js";
 import { readFileEfficiently, isValidAudioFile } from "../../../utils/file.js";
@@ -17,7 +18,14 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
 
   if (!args[0]) return sendMessageWTyping(from, { text: `❌ *Enter song name*` }, { quoted: msg });
 
-  await sendMessageWTyping(from, { text: `🔍 Searching for: *${evv}*...` }, { quoted: msg });
+  // One status message, edited in place as the command progresses (errors included).
+  const status = { remoteJid: from, fromMe: true, id: generateMessageIDV2(sock.user?.id) };
+  const setStatus = (text) => sendMessageWTyping(from, { text, edit: status });
+  await sendMessageWTyping(
+    from,
+    { text: `🔍 Searching for: *${evv}*...` },
+    { quoted: msg, messageId: status.id },
+  );
   console.log("Song request:", evv);
 
   const fileDown = getRandom(".mp3");
@@ -30,10 +38,10 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
       console.log("Found URL:", URL);
     } catch (searchError) {
       console.error("Search failed:", searchError);
-      return sendMessageWTyping(from, { text: `❌ No songs found for: *${evv}*` }, { quoted: msg });
+      return setStatus(`❌ No songs found for: *${evv}*`);
     }
 
-    await sendMessageWTyping(from, { text: `⏳ Downloading audio...` }, { quoted: msg });
+    await setStatus(`⏳ Downloading audio...`);
 
     // Title (best-effort) runs alongside the actual download instead of before it —
     // the two yt-dlp invocations are independent, no need to serialize them.
@@ -103,7 +111,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
     } else {
       errorMsg += "Please try again with a different song.";
     }
-    await sendMessageWTyping(from, { text: errorMsg }, { quoted: msg });
+    await setStatus(errorMsg);
   } finally {
     memoryManager.safeUnlink(fileDown);
   }

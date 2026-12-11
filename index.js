@@ -3,6 +3,7 @@ import { startReminderScheduler } from "./utils/reminderScheduler.js";
 import getDate from "./utils/date.js";
 import { normalizeJID } from "./utils/lid.js";
 import adminRouter from "./routes/admin.js";
+import meRouter from "./routes/me.js";
 import messageQueue from "./queue/messageQueue.js";
 import {
   pushLog,
@@ -162,6 +163,8 @@ app.get("/", (_req, res) => {
 app.get("/health", (_req, res) => res.json({ ok: true }));
 
 app.use("/", adminRouter);
+app.use("/", meRouter);
+app.get("/me", (_req, res) => res.sendFile(path.join(__dirname, "public", "me.html")));
 
 // SPA catch-all: any /admin/* path that wasn't handled above → serve React index.html
 const reactIndex = path.join(__dirname, "public", "app", "index.html");

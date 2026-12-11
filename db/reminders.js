@@ -16,6 +16,25 @@ export const getUserReminders = (jid) =>
     .sort({ remindAt: 1 })
     .toArray();
 
+// Dashboard: every pending item, any user.
+export const listPendingReminders = () =>
+  reminders.find({ reminded: false }).sort({ remindAt: 1 }).limit(200).toArray();
+
+// Owner decision on a pending command reminder: "approved" keeps it queued, "rejected" and
+// "expired" (due before anyone decided) end it. Returns the updated doc, or null if it was
+// no longer pending, so a double click or a race cannot notify the sender twice.
+export const decideReminder = (id, approval) =>
+  reminders.findOneAndUpdate(
+    // a command with no approval field (made before approvals existed) counts as unapproved
+    { _id: id, reminded: false, command: { $ne: null }, approval: { $ne: "approved" } },
+    {
+      $set: approval === "approved" ? { approval } : { approval, reminded: true, remindedAt: new Date() },
+    },
+    { returnDocument: "after" },
+  );
+
+export const deleteReminderById = (id) => reminders.deleteOne({ _id: id, reminded: false });
+
 export const deleteReminder = (id, jid) => reminders.deleteOne({ _id: id, jid });
 
 // Next run strictly in the future. After downtime this SKIPS the missed occurrences instead of
@@ -30,9 +49,12 @@ export const nextOccurrence = (current, repeat, now = Date.now()) => {
 // Atomically take a due reminder BEFORE sending: marks it done (or moves a repeat to its next run).
 // Only one caller can win, so overlapping scheduler runs or a failed follow-up write can't send it twice.
 export const claimReminder = async (r) => {
-  const update = r.repeat
-    ? { $set: { remindAt: nextOccurrence(r.remindAt, r.repeat) } }
-    : { $set: { reminded: true, remindedAt: new Date() } };
+  const next = r.repeat ? nextOccurrence(r.remindAt, r.repeat) : null;
+  // a repeat whose next run lands after `until` has just fired its last one
+  const update =
+    next && !(r.until && next > r.until)
+      ? { $set: { remindAt: next } }
+      : { $set: { reminded: true, remindedAt: new Date() } };
   const res = await reminders.updateOne(
     { _id: r._id, reminded: false, remindAt: r.remindAt },
     update,

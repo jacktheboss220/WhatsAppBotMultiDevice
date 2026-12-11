@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo, useRef } from 'react';
-import { getGroups, updateGroup, getGroupChatHistory } from '../lib/api.js';
+import { getGroups, updateGroup, getGroupChatHistory, getCommands } from '../lib/api.js';
 import { useToast } from '../App.jsx';
 import {
   Badge,
@@ -21,6 +21,9 @@ import {
   Toggle,
   cx,
 } from '../components/ui.jsx';
+
+// Mirrors PROTECTED in commands/group/admins/cmdBlock.js: admins must always be able to undo a block.
+const PROTECTED = new Set(['blockc', 'emptyc', 'getblockc', 'removec']);
 
 const SORTS = [
   { key: 'active', label: 'Active First' },
@@ -197,13 +200,74 @@ function MiniStat({ value, label }) {
   );
 }
 
+/* ── Command picker: searchable dropdown over every command ────────────────── */
+function CmdPicker({ cmds, onPick }) {
+  const [q, setQ] = useState('');
+  const [open, setOpen] = useState(false);
+  const term = q.trim().toLowerCase();
+  const hits = useMemo(
+    () =>
+      cmds
+        .filter(
+          (c) =>
+            !term || c.cmd.some((k) => k.includes(term)) || (c.desc || '').toLowerCase().includes(term),
+        )
+        .slice(0, 8),
+    [cmds, term],
+  );
+  const pick = (c) => {
+    onPick(c);
+    setQ('');
+    setOpen(false);
+  };
+
+  return (
+    <div className='relative'>
+      <input
+        value={q}
+        onChange={(e) => {
+          setQ(e.target.value);
+          setOpen(true);
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setTimeout(() => setOpen(false), 120)}
+        onKeyDown={(e) => e.key === 'Enter' && hits[0] && pick(hits[0])}
+        placeholder='search command to block…'
+        className='w-56 px-2.5 py-1 bg-s2 border border-line rounded-md text-ink text-[0.76rem] font-mono outline-none focus:border-accent/50 placeholder:text-muted'
+      />
+      {open && (
+        <div className='absolute left-0 top-full z-20 mt-1 w-72 max-w-[80vw] overflow-hidden rounded-md border border-line bg-bg shadow-lg'>
+          {hits.length ? (
+            hits.map((c) => (
+              <button
+                key={c.cmd[0]}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => pick(c)}
+                className='block w-full px-2.5 py-1.5 text-left hover:bg-s2'
+              >
+                <span className='font-mono text-[0.76rem] text-ink'>{c.cmd.join(', ')}</span>
+                {c.desc && (
+                  <span className='block truncate text-[0.68rem] text-muted'>{c.desc}</span>
+                )}
+              </button>
+            ))
+          ) : (
+            <p className='px-2.5 py-2 text-xs text-muted'>No match</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* ── One group ──────────────────────────────────────────────────────────────── */
-function GroupRow({ grp, onUpdate, onAddBlock, onRemoveBlock }) {
-  const addRef = useRef();
+function GroupRow({ grp, cmds, aliasOf, onUpdate, onAddBlock, onRemoveBlock }) {
   const [open, setOpen] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const members = grp.members || [];
   const blocked = grp.cmdBlocked || [];
+  // One chip per command, however many of its aliases are stored.
+  const blockedCmds = [...new Set(blocked.map((b) => aliasOf(b)[0]))];
   const warned = (grp.memberWarnCount || []).filter((w) => w.count > 0).length;
   const enabled = TOGGLES.filter((t) => t.field !== 'isBotOn' && grp[t.field]);
 
@@ -272,7 +336,7 @@ function GroupRow({ grp, onUpdate, onAddBlock, onRemoveBlock }) {
                 <MiniStat key={key} value={fmt(sum(members, key))} label={label} />
               ))}
               <MiniStat value={fmt(warned)} label='Warned members' />
-              <MiniStat value={fmt(blocked.length)} label='Blocked cmds' />
+              <MiniStat value={fmt(blockedCmds.length)} label='Blocked cmds' />
             </div>
           </Section>
 
@@ -293,11 +357,12 @@ function GroupRow({ grp, onUpdate, onAddBlock, onRemoveBlock }) {
             </div>
           </Section>
 
-          <Section label={`Blocked Commands (${blocked.length})`}>
+          <Section label={`Blocked Commands (${blockedCmds.length})`}>
             <div className='flex flex-wrap items-center gap-[5px]'>
-              {blocked.map((cmd) => (
+              {blockedCmds.map((cmd) => (
                 <span
                   key={cmd}
+                  title={aliasOf(cmd).join(', ')}
                   className='inline-flex items-center gap-1 px-2 py-[3px] rounded-md border border-line bg-s2 text-soft font-mono text-[0.71rem]'
                 >
                   {cmd}
@@ -310,28 +375,9 @@ function GroupRow({ grp, onUpdate, onAddBlock, onRemoveBlock }) {
                   </button>
                 </span>
               ))}
-              {!blocked.length && <span className='text-xs text-muted'>None</span>}
+              {!blockedCmds.length && <span className='text-xs text-muted'>None</span>}
             </div>
-            <div className='flex items-center gap-1.5'>
-              <input
-                ref={addRef}
-                type='text'
-                placeholder='add command…'
-                className='w-36 px-2.5 py-1 bg-s2 border border-line rounded-md text-ink text-[0.76rem] font-mono outline-none focus:border-accent/50 placeholder:text-muted'
-              />
-              <Btn
-                variant='sm'
-                onClick={() => {
-                  const v = addRef.current?.value?.trim().toLowerCase();
-                  if (v) {
-                    onAddBlock(grp._id, v);
-                    addRef.current.value = '';
-                  }
-                }}
-              >
-                Add
-              </Btn>
-            </div>
+            <CmdPicker cmds={cmds} onPick={(c) => onAddBlock(grp._id, c.cmd)} />
           </Section>
 
           <TextField
@@ -368,13 +414,26 @@ export default function Groups() {
   const [sort, setSort] = useState('active');
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
+  const [cmds, setCmds] = useState([]);
 
   useEffect(() => {
+    getCommands()
+      .then((d) =>
+        setCmds(
+          [d.publicCommands, d.groupCommands, d.adminCommands]
+            .flat()
+            .filter((c) => !c.cmd.some((k) => PROTECTED.has(k))),
+        ),
+      )
+      .catch(() => {});
     getGroups()
       .then(setGroups)
       .catch(() => toast('Failed to load groups', false))
       .finally(() => setLoading(false));
   }, []);
+
+  const aliasMap = useMemo(() => new Map(cmds.flatMap((c) => c.cmd.map((k) => [k, c.cmd]))), [cmds]);
+  const aliasOf = (k) => aliasMap.get(k) || [k];
 
   const rows = useMemo(() => {
     const q = search.toLowerCase();
@@ -420,16 +479,17 @@ export default function Groups() {
     }
   }
 
-  const handleAddBlock = (jid, cmd) => {
+  const handleAddBlock = (jid, names) => {
     const cur = groups.find((g) => g._id === jid)?.cmdBlocked || [];
-    return setBlocked(jid, [...new Set([...cur, cmd])], `Blocked: ${cmd}`);
+    return setBlocked(jid, [...new Set([...cur, ...names])], `Blocked: ${names.join(', ')}`);
   };
   const handleRemoveBlock = (jid, cmd) => {
     const cur = groups.find((g) => g._id === jid)?.cmdBlocked || [];
+    const gone = aliasOf(cmd);
     return setBlocked(
       jid,
-      cur.filter((c) => c !== cmd),
-      `Unblocked: ${cmd}`,
+      cur.filter((c) => !gone.includes(c)),
+      `Unblocked: ${gone.join(', ')}`,
     );
   };
 
@@ -484,6 +544,8 @@ export default function Groups() {
             <GroupRow
               key={g._id}
               grp={g}
+              cmds={cmds}
+              aliasOf={aliasOf}
               onUpdate={handleUpdate}
               onAddBlock={handleAddBlock}
               onRemoveBlock={handleRemoveBlock}

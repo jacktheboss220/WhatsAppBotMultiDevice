@@ -8,7 +8,25 @@ import passport from "passport";
 import { normalizeJID } from "../utils/lid.js";
 import messageQueue from "../queue/messageQueue.js";
 import { pushActivity, getLogs, getActivity } from "../notify/adminEvents.js";
+import { searchLogs } from "../db/logs.js";
 import { getCommandStats } from "../db/cmdStats.js";
+import { getDailyStats } from "../db/dailyStats.js";
+import { listStickers, getSticker } from "../db/stickers.js";
+import {
+  insertReminder,
+  listPendingReminders,
+  deleteReminderById,
+  decideReminder,
+} from "../db/reminders.js";
+import { notifyReminderDecision } from "../utils/reminderScheduler.js";
+import groupMetaStore from "../cache/groupMetaStore.js";
+import userDevicesCache from "../cache/userDevicesCache.js";
+import { clearGroupMeta, isRedisEnabled } from "../cache/redisCache.js";
+import getRedisClient from "../cache/redisClient.js";
+import { ObjectId } from "mongodb";
+import { readdir, stat, unlink } from "fs/promises";
+import path from "path";
+import { fileURLToPath } from "url";
 import { getCookiesContent, saveCookies } from "../functions/cookieManager.js";
 import {
   checkAdminPassword,
@@ -253,6 +271,16 @@ router.get("/api/admin/analytics", requireAdmin, async (req, res) => {
       totalGroups: groups.length,
       totalMembers: members.length,
     });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── API: Per-day message / command counts (feeds the trend charts) ────────────
+router.get("/api/admin/timeseries", requireAdmin, async (req, res) => {
+  const days = [7, 14, 30, 90].includes(+req.query.days) ? +req.query.days : 30;
+  try {
+    res.json({ days: await getDailyStats(days) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -625,9 +653,15 @@ router.patch("/api/admin/members/:jid", requireAdmin, async (req, res) => {
 });
 
 // ── API: Logs ──────────────────────────────────────────────────────────────────
-router.get("/api/admin/logs", requireAdmin, (req, res) => {
-  const { limit = 200, level = "all", since = 0 } = req.query;
-  res.json({ logs: getLogs(limit, level, since) });
+router.get("/api/admin/logs", requireAdmin, async (req, res) => {
+  const { limit = 200, level = "all", since = 0, history, q, before } = req.query;
+  if (!history) return res.json({ logs: getLogs(limit, level, since) });
+  // history = warn/error lines saved in Mongo, so they survive restarts.
+  try {
+    res.json({ logs: await searchLogs({ level, q, before, limit }) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // ── API: Activity feed ─────────────────────────────────────────────────────────
@@ -639,7 +673,7 @@ router.get("/api/admin/activity", requireAdmin, (_req, res) => {
 // Persisted in MongoDB (survives restarts), { stats: { command: count } }
 router.get("/api/admin/command-stats", requireAdmin, async (_req, res) => {
   try {
-    const rows = await getCommandStats();
+    const rows = await getCommandStats(isStr(_req.query.group, 100) ? _req.query.group : undefined);
     res.json({ stats: Object.fromEntries(rows.map((r) => [r._id, r.count])) });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -668,24 +702,285 @@ router.post("/api/admin/yt-cookies", requireAdmin, async (req, res) => {
   }
 });
 
-// ── API: Direct message ────────────────────────────────────────────────────────
+// ── API: Send message (DM or group): text and/or one media file ───────────────
+const MAX_MEDIA = 7 * 1024 * 1024; // body limit is 10 MB JSON; base64 adds ~33%
+
+// Baileys content for a media upload; the caption (or text) rides along where WhatsApp allows it.
+const mediaContent = ({ data, mimetype, filename }, caption) => {
+  const buffer = Buffer.from(data, "base64");
+  if (!buffer.length || buffer.length > MAX_MEDIA) return null;
+  if (mimetype.startsWith("image/")) return { image: buffer, caption };
+  if (mimetype.startsWith("video/")) return { video: buffer, caption, mimetype };
+  if (mimetype.startsWith("audio/")) return { audio: buffer, mimetype };
+  return { document: buffer, mimetype, fileName: filename || "file", caption };
+};
+
 router.post("/api/admin/dm", requireAdmin, async (req, res) => {
-  const { jid, message } = req.body;
-  if (typeof jid !== "string" || typeof message !== "string" || !jid.trim() || !message.trim()) {
-    return res.status(400).json({ error: "jid and message are required." });
-  }
-  if (message.length > 4096) return res.status(400).json({ error: "Message too long (max 4096)." });
+  const { jid, message = "", media } = req.body;
+  const text = typeof message === "string" ? message.trim() : "";
+  if (!isStr(jid, 100) || !jid.trim()) return res.status(400).json({ error: "jid is required." });
+  if (typeof message !== "string" || message.length > 4096)
+    return res.status(400).json({ error: "Message too long (max 4096)." });
+  if (
+    media !== undefined &&
+    !(isStr(media?.data, MAX_MEDIA * 1.4) && isStr(media?.mimetype, 100) && /^[\w.+-]+\/[\w.+-]+$/.test(media.mimetype) && (media.filename === undefined || isStr(media.filename, 200)))
+  )
+    return res.status(400).json({ error: "Invalid media." });
+  if (!text && !media) return res.status(400).json({ error: "Message or media is required." });
+
+  const content = media ? mediaContent(media, text || undefined) : { text };
+  if (!content) return res.status(413).json({ error: "Media empty or too large (max 7 MB)." });
+
   const sock = req.app.locals.sock;
   if (!sock) return res.status(503).json({ error: "Bot is not connected." });
   try {
     const normalized = await normalizeJID(sock, jid.trim());
-    await messageQueue.enqueue(
-      normalized,
-      () => sock.sendMessage(normalized, { text: message.trim() }),
-      0,
-    );
-    pushActivity("dm_sent", { to: jid, preview: message.trim().slice(0, 60) });
+    await messageQueue.enqueue(normalized, () => sock.sendMessage(normalized, content), 0);
+    pushActivity("dm_sent", {
+      to: jid,
+      preview: (text || `[${media.mimetype}]`).slice(0, 60),
+    });
     res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── API: Scheduled messages (Reminders collection, raw text) ───────────────────
+router.get("/api/admin/reminders", requireAdmin, async (_req, res) => {
+  try {
+    res.json({ reminders: await listPendingReminders() });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post("/api/admin/reminders", requireAdmin, async (req, res) => {
+  const { jid, text, remindAt, repeat } = req.body;
+  const when = new Date(remindAt);
+  if (!isStr(jid, 100) || !jid.includes("@") || !isStr(text, 4096) || !text.trim())
+    return res.status(400).json({ error: "jid and text (max 4096) are required." });
+  if (Number.isNaN(+when) || when <= new Date())
+    return res.status(400).json({ error: "remindAt must be a future time." });
+  if (repeat && !["daily", "weekly"].includes(repeat))
+    return res.status(400).json({ error: "repeat must be daily or weekly." });
+  try {
+    await insertReminder({
+      jid: jid.trim(),
+      from: jid.trim(),
+      text: text.trim(),
+      remindAt: when,
+      reminded: false,
+      repeat: repeat || null,
+      raw: true,
+      createdAt: new Date(),
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete("/api/admin/reminders/:id", requireAdmin, async (req, res) => {
+  if (!ObjectId.isValid(req.params.id)) return res.status(400).json({ error: "Bad id." });
+  try {
+    const { deletedCount } = await deleteReminderById(new ObjectId(req.params.id));
+    res.json({ ok: !!deletedCount });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Owner decision on a command reminder a member scheduled; the sender is told in their chat.
+for (const [action, approval] of [["approve", "approved"], ["reject", "rejected"]]) {
+  router.post(`/api/admin/reminders/:id/${action}`, requireAdmin, async (req, res) => {
+    if (!ObjectId.isValid(req.params.id)) return res.status(400).json({ error: "Bad id." });
+    try {
+      const r = await decideReminder(new ObjectId(req.params.id), approval);
+      if (!r) return res.status(404).json({ error: "Not waiting for approval." });
+      const sock = req.app.locals.sock;
+      const notified = !!sock?.user && (await notifyReminderDecision(sock, r, approval).then(() => true, () => false));
+      res.json({ ok: true, notified });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+}
+
+// ── API: Storage / caches ──────────────────────────────────────────────────────
+const TEMP_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "temp");
+const TEMP_MIN_AGE = 10 * 60_000; // never touch files an in-flight ffmpeg job may still use
+
+const tempFiles = async () => {
+  const names = await readdir(TEMP_DIR).catch(() => []);
+  const files = [];
+  for (const name of names) {
+    const st = await stat(path.join(TEMP_DIR, name)).catch(() => null);
+    if (st?.isFile()) files.push({ name, size: st.size, age: Date.now() - st.mtimeMs });
+  }
+  return files;
+};
+
+router.get("/api/admin/storage", requireAdmin, async (_req, res) => {
+  try {
+    const [files, db] = await Promise.all([
+      tempFiles(),
+      mdClient.db("MyBotDataDB").stats(),
+    ]);
+    res.json({
+      temp: { files: files.length, bytes: files.reduce((n, f) => n + f.size, 0) },
+      db: { dataSize: db.dataSize, storageSize: db.storageSize, collections: db.collections },
+      cache: { groupMeta: groupMetaStore.keys().length },
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Read-only cache inspector: Redis keys grouped by prefix (gm:, ud:, rl:, ...), or the in-memory
+// group metadata when Redis is off. Capped so a huge keyspace can't stall the request.
+const SCAN_CAP = 5000;
+const PER_PREFIX = 50;
+
+router.get("/api/admin/storage/cache", requireAdmin, async (_req, res) => {
+  try {
+    if (!isRedisEnabled) {
+      const keys = groupMetaStore.keys();
+      return res.json({
+        source: "memory",
+        total: keys.length,
+        groups: [{ prefix: "gm", count: keys.length, keys: keys.slice(0, PER_PREFIX).map((key) => ({ key })) }],
+      });
+    }
+    const r = await getRedisClient();
+    const byPrefix = {};
+    let total = 0;
+    scan: for await (const batch of r.scanIterator({ MATCH: "*", COUNT: 500 })) {
+      for (const k of [].concat(batch)) {
+        (byPrefix[k.split(":")[0]] ||= []).push(k);
+        if (++total >= SCAN_CAP) break scan;
+      }
+    }
+    const groups = await Promise.all(
+      Object.entries(byPrefix).map(async ([prefix, all]) => ({
+        prefix,
+        count: all.length,
+        keys: await Promise.all(
+          all.slice(0, PER_PREFIX).map(async (key) => ({
+            key,
+            type: await r.type(key),
+            ttl: await r.ttl(key), // -1 = no expiry
+          })),
+        ),
+      })),
+    );
+    res.json({ source: "redis", total, capped: total >= SCAN_CAP, groups });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get("/api/admin/storage/cache/value", requireAdmin, async (req, res) => {
+  const { key } = req.query;
+  if (!isStr(key, 300) || !key) return res.status(400).json({ error: "key required." });
+  try {
+    let value;
+    if (!isRedisEnabled) value = groupMetaStore.get(key);
+    else {
+      const r = await getRedisClient();
+      const type = await r.type(key);
+      value =
+        type === "string" ? await r.get(key)
+        : type === "hash" ? await r.hGetAll(key)
+        : type === "list" ? await r.lRange(key, 0, 99)
+        : type === "set" ? await r.sMembers(key)
+        : type === "zset" ? await r.zRange(key, 0, 99)
+        : null;
+      if (typeof value === "string") {
+        try { value = JSON.parse(value); } catch { /* plain string */ }
+      }
+    }
+    if (value === undefined || value === null) return res.status(404).json({ error: "Key not found." });
+    const text = JSON.stringify(value, null, 2);
+    res.json({ text: text.length > 20000 ? text.slice(0, 20000) + "\n… truncated" : text });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post("/api/admin/storage/clear-temp", requireAdmin, async (_req, res) => {
+  const old = (await tempFiles()).filter((f) => f.age > TEMP_MIN_AGE);
+  await Promise.all(old.map((f) => unlink(path.join(TEMP_DIR, f.name)).catch(() => {})));
+  res.json({ ok: true, removed: old.length });
+});
+
+router.post("/api/admin/storage/clear-cache", requireAdmin, async (_req, res) => {
+  try {
+    groupMetaStore.flushAll();
+    await clearGroupMeta();
+    await userDevicesCache.flushAll();
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── API: Clear every chat on the bot's WhatsApp account ───────────────────────
+// Empties every chat; DM chats are then deleted from the list, groups stay. Runs in the background: one app-state patch per chat.
+// shortcut: no chat store exists, so the chat list = groups the bot is in + every known member DM; upgrade if chats outside those matter.
+let clearingChats = false;
+router.post("/api/admin/wa-clear-chats", requireAdmin, async (req, res) => {
+  const sock = req.app.locals.sock;
+  if (!sock?.user) return res.status(503).json({ error: "Bot is not connected." });
+  if (req.body?.confirm !== true) return res.status(400).json({ error: "Confirmation required." });
+  if (clearingChats) return res.status(409).json({ error: "Already clearing chats." });
+  try {
+    const groups = Object.keys(await sock.groupFetchAllParticipating());
+    const dms = (await member.find({}, { projection: { _id: 1 } }).toArray()).map((m) => m._id);
+    const jids = [...new Set([...groups, ...dms])];
+    clearingChats = true;
+    res.json({ ok: true, total: jids.length });
+    let done = 0;
+    let failed = 0;
+    for (const jid of jids) {
+      try {
+        const lastMessages = { lastMessageTimestamp: Math.floor(Date.now() / 1000) };
+        await sock.chatModify({ clear: true, lastMessages }, jid);
+        // DMs are then removed from the chat list; groups stay (emptied).
+        if (!jid.endsWith("@g.us")) await sock.chatModify({ delete: true, lastMessages }, jid);
+        done++;
+      } catch (e) {
+        failed++;
+        console.warn("[clear-chats]", jid, e.message);
+      }
+      await new Promise((r) => setTimeout(r, 300)); // don't hammer app-state sync
+    }
+    clearingChats = false;
+    console.log(`[clear-chats] done: ${done} cleared, ${failed} failed`);
+    pushActivity("chats_cleared", { done, failed });
+  } catch (err) {
+    clearingChats = false;
+    if (!res.headersSent) res.status(500).json({ error: err.message });
+    else console.error("[clear-chats]", err.message);
+  }
+});
+
+// ── API: Recent stickers (latest the bot created) ─────────────────────────────
+router.get("/api/admin/stickers", requireAdmin, async (_req, res) => {
+  try {
+    res.json({ stickers: await listStickers() });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get("/api/admin/stickers/:id", requireAdmin, async (req, res) => {
+  try {
+    const s = await getSticker(req.params.id);
+    if (!s) return res.status(404).json({ error: "Sticker not found (only the latest few are kept)." });
+    res.type("image/webp");
+    if (req.query.download) res.attachment(`sticker-${s._id}.webp`);
+    res.send(s.buffer);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

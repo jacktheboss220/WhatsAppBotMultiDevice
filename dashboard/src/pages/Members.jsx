@@ -1,3 +1,4 @@
+import { chartTheme } from '../lib/chartTheme.js';
 import { useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -56,18 +57,6 @@ const LIMIT = 50;
 
 const TYPE_COLORS = ['#0ea5e9', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444'];
 
-const MODAL_TOOLTIP = {
-  backgroundColor: '#0d1420',
-  borderColor: 'rgba(255,255,255,0.12)',
-  borderWidth: 1,
-  titleColor: '#94a3b8',
-  bodyColor: '#e2e8f0',
-  padding: 8,
-  cornerRadius: 6,
-  boxWidth: 8,
-  boxHeight: 8,
-};
-
 const SKIP_FIELDS = new Set([
   'texttotal',
   'imagetotal',
@@ -87,6 +76,7 @@ function fmtVal(val) {
 }
 
 function MemberModal({ member, onClose, onAction, onDM }) {
+  const t = chartTheme();
   const radarData = {
     labels: ['Text', 'Image', 'Video', 'Sticker', 'PDF'],
     datasets: [
@@ -99,10 +89,10 @@ function MemberModal({ member, onClose, onAction, onDM }) {
           member.stickertotal || 0,
           member.pdftotal || 0,
         ],
-        backgroundColor: 'rgba(59,130,246,0.15)',
+        backgroundColor: 'rgba(14,165,233,0.15)',
         borderColor: '#0ea5e9',
         pointBackgroundColor: TYPE_COLORS,
-        pointBorderColor: '#0d1420',
+        pointBorderColor: t.tooltip.backgroundColor,
         pointRadius: 4,
         pointHoverRadius: 6,
         borderWidth: 2,
@@ -117,21 +107,22 @@ function MemberModal({ member, onClose, onAction, onDM }) {
     plugins: {
       legend: { display: false },
       tooltip: {
-        ...MODAL_TOOLTIP,
+        ...t.tooltip,
+        padding: 8,
         callbacks: { label: (ctx) => ` ${ctx.parsed.r.toLocaleString()} msgs` },
       },
     },
     scales: {
       r: {
-        grid: { color: 'rgba(255,255,255,0.08)' },
-        angleLines: { color: 'rgba(255,255,255,0.08)' },
+        grid: { color: t.grid },
+        angleLines: { color: t.grid },
         ticks: {
-          color: '#4b5d72',
+          color: t.tick,
           font: { size: 8 },
           backdropColor: 'transparent',
           maxTicksLimit: 4,
         },
-        pointLabels: { color: '#94a3b8', font: { size: 10 } },
+        pointLabels: { color: t.label, font: { size: 10 } },
       },
     },
   };

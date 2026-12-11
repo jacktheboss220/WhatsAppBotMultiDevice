@@ -8,6 +8,12 @@ import {
   logoutBot,
   reconnectBot,
   restartBot,
+  getStorage,
+  getCacheKeys,
+  getCacheValue,
+  clearTemp,
+  clearCache,
+  clearWaChats,
 } from '../lib/api.js';
 import { useToast } from '../App.jsx';
 import {
@@ -41,6 +47,155 @@ function HealthCard({ label, value, sub, pct }) {
         <ProgressBar pct={pct} tone={tone ? FILL[tone] : 'bg-accent'} className='mt-2.5' />
       )}
     </div>
+  );
+}
+
+const PREFIX_LABEL = {
+  gm: 'Group metadata',
+  ud: 'User devices',
+  rl: 'Rate limits',
+  bull: 'Queue (BullMQ)',
+};
+
+// Read-only view of what is inside the cache: keys grouped by prefix, click a key for its value.
+function CacheInspector() {
+  const toast = useToast();
+  const [c, setC] = useState(null);
+  const [val, setVal] = useState(null); // { key, text }
+
+  const load = () =>
+    getCacheKeys()
+      .then((d) => {
+        setC(d);
+        setVal(null);
+      })
+      .catch((e) => toast(e.message, false));
+
+  const open = (key) =>
+    getCacheValue(key)
+      .then((d) => setVal({ key, text: d.text }))
+      .catch((e) => toast(e.message, false));
+
+  return (
+    <Card className='mt-3.5'>
+      <div className='flex items-center justify-between gap-2'>
+        <div>
+          <p className='text-[0.88rem] font-semibold'>Cache contents</p>
+          <p className='text-[0.73rem] text-muted'>
+            {c ? `${c.source} · ${c.total}${c.capped ? '+' : ''} keys` : 'Read-only view of cached keys'}
+          </p>
+        </div>
+        <Btn variant='ghost' onClick={load}>
+          {c ? 'Refresh' : 'Inspect'}
+        </Btn>
+      </div>
+
+      {c?.groups.map((g) => (
+        <details key={g.prefix} className='mt-3 rounded-md border border-line bg-s2'>
+          <summary className='cursor-pointer px-3 py-2 text-[0.83rem] font-medium'>
+            {PREFIX_LABEL[g.prefix] || g.prefix}{' '}
+            <span className='font-mono text-xs text-muted'>
+              {g.prefix}: · {g.count} {g.count > g.keys.length && `(showing ${g.keys.length})`}
+            </span>
+          </summary>
+          <div className='max-h-60 overflow-y-auto border-t border-line'>
+            {g.keys.map((k) => (
+              <button
+                key={k.key}
+                onClick={() => open(k.key)}
+                className={cx(
+                  'flex w-full items-center justify-between gap-3 border-b border-line px-3 py-1.5 text-left font-mono text-xs last:border-b-0 hover:bg-s3',
+                  val?.key === k.key && 'bg-s3',
+                )}
+              >
+                <span className='truncate'>{k.key}</span>
+                {k.type && (
+                  <span className='shrink-0 text-muted'>
+                    {k.type} · {k.ttl < 0 ? 'no expiry' : fmtUptime(k.ttl)}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        </details>
+      ))}
+
+      {val && (
+        <div className='mt-3'>
+          <p className='mb-1 truncate font-mono text-xs text-soft'>{val.key}</p>
+          <pre className='max-h-80 overflow-auto rounded-md border border-line bg-s2 p-3 text-xs'>
+            {val.text}
+          </pre>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+// Loaded once (the DB stats call is too heavy for the 10 s poll); refreshed after each clean-up.
+function Storage() {
+  const toast = useToast();
+  const [s, setS] = useState(null);
+  const load = () => getStorage().then(setS).catch((e) => toast(e.message, false));
+  useEffect(() => {
+    load();
+  }, []);
+
+  const [busy, setBusy] = useState(null);
+  const run = (id, fn, msg) => async () => {
+    setBusy(id);
+    try {
+      const r = await fn();
+      toast(msg(r));
+      load();
+    } catch (e) {
+      toast(e.message, false);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  if (!s) return null;
+  return (
+    <>
+      <SectionLabel>Storage</SectionLabel>
+      <HealthGrid className='mb-3.5'>
+        <HealthCard
+          label='Temp Folder'
+          value={fmtBytes(s.temp.bytes)}
+          sub={`${s.temp.files} file${s.temp.files !== 1 ? 's' : ''}`}
+        />
+        <HealthCard
+          label='Database'
+          value={fmtBytes(s.db.dataSize)}
+          sub={`${fmtBytes(s.db.storageSize)} on disk · ${s.db.collections} collections`}
+        />
+        <HealthCard label='Group Cache' value={s.cache.groupMeta} sub='in-memory entries' />
+      </HealthGrid>
+      <Card className='flex flex-wrap gap-2'>
+        <Btn
+          variant='ghost'
+          disabled={!!busy}
+          onClick={run('temp', clearTemp, (r) => `Removed ${r.removed} temp file(s)`)}
+        >
+          {busy === 'temp' ? <Spinner size='size-4' /> : '🧹'} Clear temp (older than 10 min)
+        </Btn>
+        <Btn variant='ghost' disabled={!!busy} onClick={run('cache', clearCache, () => 'Cache cleared')}>
+          {busy === 'cache' ? <Spinner size='size-4' /> : '♻️'} Clear caches
+        </Btn>
+        <Btn
+          variant='danger'
+          disabled={!!busy}
+          onClick={() =>
+            confirm("Clear EVERY chat on the bot's WhatsApp account and delete all DM chats? This can't be undone.") &&
+            run('chats', clearWaChats, (r) => `Clearing ${r.total} chats in the background`)()
+          }
+        >
+          {busy === 'chats' ? <Spinner size='size-4' /> : '🗑️'} Clear WhatsApp chats
+        </Btn>
+      </Card>
+      <CacheInspector />
+    </>
   );
 }
 
@@ -303,6 +458,8 @@ export default function Health() {
           <span>{fmtBytes(memory.heapTotal)} total</span>
         </div>
       </Card>
+
+      <Storage />
 
       {/* ── Process ─────────────────────────────────────────────────────────── */}
       <SectionLabel>Process</SectionLabel>

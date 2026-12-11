@@ -16,6 +16,7 @@ export const api = {
   get: (path) => call('GET', path),
   post: (path, body) => call('POST', path, body),
   patch: (path, body) => call('PATCH', path, body),
+  delete: (path) => call('DELETE', path),
 };
 
 // Auth
@@ -46,6 +47,9 @@ export const memberAction = (jid, action) =>
 // Analytics
 export const getAnalytics = () => api.get('/api/admin/analytics');
 
+// Per-day messages / commands / hourly counts; days = 7 | 14 | 30 | 90
+export const getTimeseries = (days = 30) => api.get(`/api/admin/timeseries?days=${days}`);
+
 // Health
 export const getHealth = () => api.get('/api/admin/bot/health');
 
@@ -75,10 +79,33 @@ export const getLogs = (params) => api.get(`/api/admin/logs?${new URLSearchParam
 export const getActivity = () => api.get('/api/admin/activity');
 
 // Command usage stats
-export const getCommandStats = () => api.get('/api/admin/command-stats');
+// group: a group JID or 'DM'; omit for everything
+export const getCommandStats = (group) =>
+  api.get(`/api/admin/command-stats${group ? `?group=${encodeURIComponent(group)}` : ''}`);
 
-// Direct message
-export const sendDirect = (jid, message) => api.post('/api/admin/dm', { jid, message });
+// Send to a user or group JID: text and/or one media file {data (base64), mimetype, filename}
+export const sendDirect = (jid, message, media) =>
+  api.post('/api/admin/dm', { jid, message, ...(media && { media }) });
+
+// Recent stickers the bot created; image/download URLs are same-origin so the session cookie applies
+export const getStickers = () => api.get('/api/admin/stickers');
+export const stickerUrl = (id, download) =>
+  `/api/admin/stickers/${id}${download ? '?download=1' : ''}`;
+
+// Scheduled messages
+export const getReminders = () => api.get('/api/admin/reminders');
+export const addReminder = (body) => api.post('/api/admin/reminders', body);
+export const decideReminder = (id, action) => api.post(`/api/admin/reminders/${id}/${action}`, {});
+export const deleteReminder = (id) => api.delete(`/api/admin/reminders/${id}`);
+
+// Storage
+export const getStorage = () => api.get('/api/admin/storage');
+export const getCacheKeys = () => api.get('/api/admin/storage/cache');
+export const getCacheValue = (key) =>
+  api.get(`/api/admin/storage/cache/value?key=${encodeURIComponent(key)}`);
+export const clearTemp = () => api.post('/api/admin/storage/clear-temp');
+export const clearWaChats = () => api.post('/api/admin/wa-clear-chats', { confirm: true });
+export const clearCache = () => api.post('/api/admin/storage/clear-cache');
 
 // YT Cookies
 export const getYtCookies = () => api.get('/api/admin/yt-cookies');

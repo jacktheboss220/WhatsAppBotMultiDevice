@@ -1,4 +1,5 @@
 import fs from "fs";
+import { generateMessageIDV2 } from "baileys";
 import yts from "yt-search";
 import memoryManager from "../../../utils/memory.js";
 import { readFileEfficiently, isValidVideoFile } from "../../../utils/file.js";
@@ -39,14 +40,17 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
     }
   }
 
+  const status = { remoteJid: from, fromMe: true, id: generateMessageIDV2(sock.user?.id) };
+  const setStatus = (text) => sendMessageWTyping(from, { text, edit: status });
   const fileDown = getRandom(".mp4");
   let fileDown_final = fileDown;
 
   try {
+    // One status message, edited in place if something fails (not a second text).
     await sendMessageWTyping(
       from,
       { text: `⏳ Processing video... Please wait.` },
-      { quoted: msg },
+      { quoted: msg, messageId: status.id },
     );
 
     // Get info (title + duration)
@@ -61,12 +65,8 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
     }
 
     if (duration > 1800) {
-      return sendMessageWTyping(
-        from,
-        {
-          text: `❌ Video is too long (${Math.round(duration / 60)} minutes). Maximum 30 minutes allowed.`,
-        },
-        { quoted: msg },
+      return setStatus(
+        `❌ Video is too long (${Math.round(duration / 60)} minutes). Maximum 30 minutes allowed.`,
       );
     }
 
@@ -97,30 +97,22 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
 
     if (!fs.existsSync(actualFile)) {
       console.error("File not found after download. Expected:", fileDown);
-      return sendMessageWTyping(from, { text: "❌ Video file was not created." }, { quoted: msg });
+      return setStatus("❌ Video file was not created.");
     }
     fileDown_final = actualFile;
     const stats = await fs.promises.stat(fileDown_final);
     if (stats.size === 0) {
-      return sendMessageWTyping(from, { text: "❌ Video file is empty." }, { quoted: msg });
+      return setStatus("❌ Video file is empty.");
     }
     if (!isValidVideoFile(fileDown_final)) {
-      return sendMessageWTyping(
-        from,
-        { text: "❌ Video file is not valid or not supported." },
-        { quoted: msg },
-      );
+      return setStatus("❌ Video file is not valid or not supported.");
     }
 
     const fileSizeMB = stats.size / (1024 * 1024);
     if (fileSizeMB > 60) {
       memoryManager.safeUnlink(fileDown_final);
-      return sendMessageWTyping(
-        from,
-        {
-          text: `❌ Video is too large to send on WhatsApp (${fileSizeMB.toFixed(2)}MB). Limit is 60MB.`,
-        },
-        { quoted: msg },
+      return setStatus(
+        `❌ Video is too large to send on WhatsApp (${fileSizeMB.toFixed(2)}MB). Limit is 60MB.`,
       );
     }
 
@@ -149,7 +141,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
     } else {
       errorMsg += "Please try with a different video.";
     }
-    sendMessageWTyping(from, { text: errorMsg }, { quoted: msg });
+    setStatus(errorMsg);
   } finally {
     memoryManager.safeUnlink(fileDown_final);
     if (fileDown_final !== fileDown) memoryManager.safeUnlink(fileDown);

@@ -4,8 +4,7 @@ import { fake_quoted } from "../utils/fakeQuoted.js";
 import { getGroupData } from "../db/groupData.js";
 import { extractPhoneNumber, isPN, isLID, getPNFromLID } from "../utils/lid.js";
 import messageQueue from "../queue/messageQueue.js";
-import { delGroupMeta } from "../cache/redisCache.js";
-import groupMetaStore from "../cache/groupMetaStore.js";
+import { invalidateGroup } from "../cache/invalidateGroup.js";
 
 const getPhone = (p) =>
   typeof p === "string"
@@ -34,9 +33,7 @@ export const resolvePhone = async (sock, p) => {
 const getGroupEvent = async (sock, events, cache) => {
   let jid = events.id;
   // Invalidate both layers (Redis + NodeCache) or stale admin lists survive a promote/demote
-  cache.del(jid + ":groupMetadata");
-  groupMetaStore.del(jid);
-  await delGroupMeta(jid);
+  await invalidateGroup(cache, jid);
   let groupDataDB = await getGroupData(jid);
   // Group doc is only created on first text message (see core/messages.js) — a join
   // event can fire before that ever happens, so bail instead of crashing on null.

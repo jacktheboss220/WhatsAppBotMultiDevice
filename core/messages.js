@@ -5,7 +5,8 @@ import messageQueue from "../queue/messageQueue.js";
 import notifyOwner from "../notify/owner.js";
 import { escapeHtml } from "../notify/telegram.js";
 import { readFileEfficiently } from "../utils/file.js";
-import { getGroupMeta, setGroupMeta, delGroupMeta } from "../cache/redisCache.js";
+import { getGroupMeta, setGroupMeta } from "../cache/redisCache.js";
+import { invalidateGroup } from "../cache/invalidateGroup.js";
 
 const prefix = process.env.PREFIX;
 import { isModeratorJid } from "../utils/roles.js"; // moderators come from MODERATORS only (see utils/roles.js)
@@ -25,9 +26,11 @@ import {
   commandsOwners,
   commandsReadyPromise,
   commandsLoaded,
+  aliasesOf,
 } from "../utils/commandLoader.js";
 import { getBotData } from "../db/botData.js";
 import { recordCommand } from "../db/cmdStats.js";
+import { recordMessage, recordCommandRun } from "../db/dailyStats.js";
 import groupMetaStore from "../cache/groupMetaStore.js";
 import { saveChatMessage } from "../utils/chatLogger.js";
 import { getRankUp } from "../utils/ranks.js";
@@ -117,23 +120,21 @@ const getCommand = async (sock, msg, cache) => {
             await new Promise((resolve) => setTimeout(resolve, 500));
           }
 
-          try {
-            const sendOptions = {
-              ...messageOptions,
-              mediaUploadTimeoutMs: isGroupChat ? 1000 * 60 * 10 : 1000 * 60 * 5,
-            };
+          const sendOptions = {
+            ...messageOptions,
+            mediaUploadTimeoutMs: isGroupChat ? 1000 * 60 * 10 : 1000 * 60 * 5,
+          };
 
+          try {
             await sock.sendMessage(to, msgObj, sendOptions);
           } catch (err) {
             console.error("❌ Error sending message:", err.message);
+            if (!(isGroupChat && err.message === "not-acceptable")) throw err;
             // 406 on a group send usually means our cached metadata is stale (bot removed, group
-            // locked/changed). Drop every layer so the next send re-fetches the real state.
-            if (isGroupChat && err.message === "not-acceptable") {
-              cache.del(to + ":groupMetadata");
-              groupMetaStore.del(to);
-              delGroupMeta(to);
-            }
-            throw err;
+            // locked/changed). Drop every layer and retry once with live metadata; a second 406
+            // is real (e.g. the bot is no longer in the group) and is thrown.
+            await invalidateGroup(cache, to);
+            await sock.sendMessage(to, msgObj, sendOptions);
           } finally {
             if (!isGroupChat) {
               sock.sendPresenceUpdate("paused", to).catch(() => {});
@@ -246,6 +247,7 @@ const getCommand = async (sock, msg, cache) => {
                 : null;
 
     if (mediaTypeField) {
+      recordMessage(mediaTypeField);
       try {
         await Promise.all([
           member.findOneAndUpdate(
@@ -525,7 +527,7 @@ const getCommand = async (sock, msg, cache) => {
       commandsOwners[command]
     );
     // Unknown words after the prefix ("- yes", "-5") are usually normal chat: stay silent unless it looks like a typo
-    sock.readMessages([msg.key]).catch(() => {});
+    if (!msg.synthetic) sock.readMessages([msg.key]).catch(() => {}); // scheduled reminders have no real message to mark read
 
     const msgInfoObj = {
       prefix,
@@ -591,14 +593,14 @@ const getCommand = async (sock, msg, cache) => {
       ) {
         return sendMessageWTyping(from, {
           text:
-            "```By default, bot is turned off in this group.\nAsk the Owner to activate.\n\nUse ```" +
-            prefix +
-            "dev",
+            "```The bot is turned off in this group by default.\nAsk the group owner to turn it on.\n\nTo activate, use```" +
+            ` *${prefix}dev*`,
         });
       }
       let blockCommandsInDB = groupData?.cmdBlocked ?? [];
       if (command != "") {
-        if (blockCommandsInDB.includes(command)) {
+        // Blocking any alias blocks them all (older entries only stored the one typed name).
+        if (aliasesOf(command).some((a) => blockCommandsInDB.includes(a))) {
           return sendMessageWTyping(
             from,
             { text: `Command blocked for this group.` },
@@ -617,6 +619,7 @@ const getCommand = async (sock, msg, cache) => {
     ) {
       cmdUsage.set(command, (cmdUsage.get(command) || 0) + 1);
       recordCommand(command, isGroup ? from : null);
+      recordCommandRun();
       pushActivity("command_used", {
         cmd: command,
         from: senderJid,

@@ -1,91 +1,41 @@
-import dotenv from "dotenv";
-dotenv.config();
-import { TwitterApi } from "twitter-api-v2";
-import fs from "fs";
-import axios from "axios";
-import memoryManager from "../../../utils/memory.js";
-
-const getRandom = (ext) => memoryManager.generateTempFileName(ext);
-
-const client = new TwitterApi(process.env.TWITTER_BEARER_TOKEN);
+import { snapsave } from "snapsave-media-downloader";
 
 const handler = async (sock, msg, from, args, msgInfoObj) => {
-  const { evv, sendMessageWTyping } = msgInfoObj;
-  if (!args[0])
-    return sendMessageWTyping(from, { text: "Provide Twitter Video URL." }, { quoted: msg });
-  let tweetUrl = args[0];
+  const { prefix, sendMessageWTyping } = msgInfoObj;
+  const reply = (text) => sendMessageWTyping(from, { text }, { quoted: msg });
 
-  if (!tweetUrl.startsWith("http"))
-    return sendMessageWTyping(from, { text: "Provide Twitter Video URL." }, { quoted: msg });
-
-  let url = `Direct link for ${evv}\n\n`;
-
-  const fileDown = getRandom(".mp4");
+  const tweetUrl = args[0]?.split("?")[0];
+  if (!tweetUrl || !/^https?:\/\/(www\.|mobile\.)?(twitter|x)\.com\//i.test(tweetUrl))
+    return reply(`❎ Provide a Twitter/X post URL.\n\nUsage: ${prefix}twitter <url>`);
 
   try {
-    const tweetId = tweetUrl.split("/").pop().split("?")[0];
-    const tweet = await client.v2.singleTweet(tweetId, {
-      expansions: ["attachments.media_keys"],
-      "media.fields": ["variants"],
-    });
+    const res = await snapsave(tweetUrl);
+    const media = res?.success ? res.data?.media || [] : [];
+    // render.php links are not direct files; skip them unless nothing else exists
+    const direct = media.filter((m) => !m.shouldRender && !m.url?.includes("render.php"));
+    const items = direct.length ? direct : media;
+    if (!items.length) return reply("❌ No media found. Post may be private or have no video/image.");
 
-    const media = tweet.includes?.media?.[0];
-    if (!media || media.type !== "video") {
-      console.log("No video found in this tweet.");
-      return;
-    }
+    const videos = items.filter((m) => m.type === "video");
+    // snapsave lists several resolutions per video: send only the first (highest) one
+    const toSend = videos.length ? [videos[0], ...items.filter((m) => m.type === "image")] : items;
 
-    const highestBitrateVariant = media.variants
-      .filter((variant) => variant.content_type === "video/mp4")
-      .reduce((prev, current) => (prev.bit_rate > current.bit_rate ? prev : current));
-
-    const videoUrl = highestBitrateVariant.url;
-    const response = await axios({
-      url: videoUrl,
-      method: "GET",
-      responseType: "stream",
-      timeout: 20000,
-    });
-
-    const writer = fs.createWriteStream(fileDown);
-    response.data.pipe(writer);
-    // pipe() doesn't forward source errors: an unhandled 'error' here reaches uncaughtException and shuts the bot down
-    response.data.on("error", (err) => {
-      console.error("Error reading video stream:", err.message);
-      writer.destroy();
-      sendMessageWTyping(from, { text: "Error downloading video." }, { quoted: msg });
-      memoryManager.safeUnlink(fileDown);
-    });
-
-    writer.on("finish", () => {
-      console.log("Video downloaded successfully.");
-      url += "🎬 " + videoUrl + "\n\n";
-      sendMessageWTyping(
+    for (const { url, type } of toSend) {
+      await sendMessageWTyping(
         from,
-        { video: fs.readFileSync(fileDown), mimetype: "video/mp4" },
+        type === "video" ? { video: { url } } : { image: { url } },
         { quoted: msg },
       );
-      memoryManager.safeUnlink(fileDown);
-    });
-
-    writer.on("error", (err) => {
-      console.error("Error downloading video:", err);
-      sendMessageWTyping(from, { text: "Error downloading video." }, { quoted: msg });
-      memoryManager.safeUnlink(fileDown);
-    });
+    }
   } catch (error) {
     console.error("Error fetching tweet:", error);
-    sendMessageWTyping(
-      from,
-      { text: `*Sorry* No Video Found\nCheck your _spelling or try another video_.` },
-      { quoted: msg },
-    );
+    reply("❌ Failed to download. Check the link or try again.");
   }
 };
 
 export default () => ({
   cmd: ["twitter", "tw", "x"],
-  desc: "Download a video from a Twitter/X post link.",
+  desc: "Download video/images from a Twitter/X post link.",
   usage: "twitter <tweet url>",
   handler,
 });

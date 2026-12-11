@@ -1,4 +1,5 @@
 import mdClient from "../../db/client.js";
+import { getMemberData } from "../../db/members.js";
 import { isRedisEnabled } from "../../cache/redisCache.js";
 import getRedisClient from "../../cache/redisClient.js";
 
@@ -22,7 +23,7 @@ async function checkRedis() {
 }
 
 const handler = async (sock, msg, from, args, msgInfoObj) => {
-  const { sendMessageWTyping, startTime, updateName } = msgInfoObj;
+  const { sendMessageWTyping, startTime, updateName, senderJid } = msgInfoObj;
 
   const uptime = process.uptime();
   const hours = Math.floor(uptime / 3600);
@@ -37,15 +38,17 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
   const memoryUsage = process.memoryUsage();
   const usedMB = (memoryUsage.rss / 1024 / 1024).toFixed(2);
 
-  const [mongoOk, redisResult] = await Promise.all([
+  const [mongoOk, redisResult, me] = await Promise.all([
     checkMongo(),
     isRedisEnabled ? checkRedis() : Promise.resolve(null),
+    getMemberData(senderJid),
   ]);
+  const displayName = me?.nickname || updateName; // nickname set on the /me page wins
 
   const st = (ok) => (ok === null ? "⚪" : ok ? "🟢" : "🔴");
 
   const response =
-    `*👋🏻 Hello ${updateName}*\n\n` +
+    `*👋🏻 Hello ${displayName}*\n\n` +
     `*🎾 Eva is Online!*\n` +
     `*🟢 Response:* ${responseTime >= 1000 ? `${responseTimeInSeconds.toFixed(2)}s` : `${responseTime.toFixed(2)}ms`}\n` +
     `*⏱️ Uptime:* ${simpleUptime}\n` +

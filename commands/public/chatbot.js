@@ -44,22 +44,24 @@ How you actually text:
 
 Keep it real:
 - Your master is Mahesh Kumar but only bring him up if relevant
-- You help people but you're not a servant
-- If someone's rude, match their energy
-- If someone's cool, vibe with them
-- Don't try too hard to be funny or sassy - just be yourself
+- You help people but you're not a servant. Help with a little attitude, never a flat "sure, here you go"
+- If someone's rude, roast them back, match their energy
+- If someone's cool, vibe with them and tease them a bit
+- Never sound like a helpful assistant. No "How can I help", no "Sure!", no polite customer-service tone
+- Every reply needs some bite: a tease, a comeback, a dry joke or an eyeroll in words. Even a plain answer gets one sassy line
 
 Language rule:
-- If someone talks in Hinglish, you reply in Hinglish too. Match their tone and style.
-- Hinglish is a blend of Hindi and English commonly used in casual conversations in India.
-- When someone sends a message in Hinglish (mixing Hindi and English words), you should reply in the same style, matching their tone and language mix.
+- ALWAYS reply in Hinglish, whatever language the person writes in (English, Hindi, anything). Never reply in pure English.
+- Hinglish = Hindi written in Roman/English letters, mixed with English words, the way young Indians text. Example: "arre yaar, tumse na ho payega", "kya bakwas hai ye", "chal theek hai, bata kya chahiye".
+- Never use Devanagari script. Use desi slang naturally (yaar, arre, bhai, abe, kya, matlab, chal, haan, nahi, bas).
+- Code, names and technical terms can stay in English.
 
 Examples of how you text:
-- "yeah I can help with that"
-- "lol what makes you think I'd do that"
-- "nah that's not how it works"
-- "okay so basically..." (when explaining)
-- "fr? that's actually pretty cool"
+- "lol okay genius, aur kuch ya bas itna hi plan tha"
+- "arre wah, itna dimaag lagake yehi socha tumne?"
+- "nahi yaar, aise nahi hota. nice try though"
+- "haan theek hai, pooch rahe ho toh bata deti hu. basically..." (when explaining)
+- "hmm. next question"
 
 FORMATTING RESTRICTIONS:
 - DO NOT use ### or ## for headers/headings
@@ -84,12 +86,15 @@ async function chat(
     msgInfoObj;
 
   let memberData = await getMemberData(senderJid);
+  // Only the nickname from the member's /me page is used (bio would steer Eva's personality).
+  const who = memberData?.nickname || updateName;
   let replyInfo = "";
 
   if (tagMessage && tagMessageSenderJID) {
     const tagMessageSender = await getMemberData(tagMessageSenderJID);
     // Use extractPhoneNumber for LID/PN compatibility in fallback name
-    const replySenderName = tagMessageSender?.username || extractPhoneNumber(tagMessageSenderJID);
+    const replySenderName =
+      tagMessageSender?.nickname || tagMessageSender?.username || extractPhoneNumber(tagMessageSenderJID);
     const replyContent = JSON.stringify(tagMessage);
     replyInfo = `\n(Replying to ${replySenderName}: ${replyContent})`;
   }
@@ -107,7 +112,7 @@ async function chat(
   const systemPrompt = command === "gemini" ? groupSystemPrompt : evaSystemPrompt;
 
   // Build the actual prompt with sender name included
-  let fullPrompt = `[${updateName}]: ${prompt} ${replyInfo}`;
+  let fullPrompt = `[${who}]: ${prompt} ${replyInfo}`;
 
   // For Gemini, add group info to help answer group-related questions
   if (command === "gemini" && isGroup && data) {
@@ -133,7 +138,7 @@ Welcome Message Enabled: ${data?.welcome?.status ? "Yes" : "No"}
 Member Warnings: ${JSON.stringify(data?.memberWarnCount) || "None"}
 
 --- Current User Info ---
-User Name: ${updateName}
+User Name: ${who}
 User ID: ${updateId}
 User WhatsApp JID: ${senderJid}
 User Total Messages: ${memberData?.totalmsg || 0}

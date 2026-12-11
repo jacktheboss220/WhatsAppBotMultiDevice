@@ -1,5 +1,22 @@
 import { insertReminder, getUserReminders, deleteReminder } from "../../db/reminders.js";
 import { askHeavy } from "../../utils/chat.js";
+import notifyOwner from "../../notify/owner.js";
+import {
+  commandsPublic,
+  commandsMembers,
+  commandsAdmins,
+  commandsOwners,
+} from "../../utils/commandLoader.js";
+
+const prefix = process.env.PREFIX;
+// "-epic" / "-joke x" → the text when its first word is a real command, else null.
+// remind itself is refused: a scheduled remind would add a new reminder on every run.
+const asCommand = (text) => {
+  if (!text.startsWith(prefix)) return null;
+  const name = text.slice(prefix.length).split(/ +/)[0].toLowerCase();
+  const known = commandsPublic[name] || commandsMembers[name] || commandsAdmins[name] || commandsOwners[name];
+  return known && !["remind", "reminder"].includes(name) ? text : null;
+};
 
 const MAX_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_PENDING = 20; // per user, so nobody can flood the DB or a group with reminders
@@ -55,6 +72,21 @@ const formatIST = (date) =>
     hour12: true,
   }).format(date);
 
+// "YYYY-MM-DD" → end of that day in IST, or null if not a real date or not after `after`
+const parseUntil = (str, after) => {
+  const d = new Date(`${str}T23:59:59+05:30`);
+  const real = d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) === str; // rejects Feb 31
+  return real && d > after ? d : null;
+};
+
+const formatDay = (date) =>
+  date.toLocaleDateString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+
 const MAX_NATURAL_CHARS = 300;
 
 const nowPrompt = () =>
@@ -66,10 +98,11 @@ const nowPrompt = () =>
   }).format(new Date());
 
 const NATURAL_SYSTEM = `You turn a reminder request into JSON. Reply with ONLY one JSON object, no prose:
-{"at":"YYYY-MM-DDTHH:mm","text":"...","repeat":"daily"|"weekly"|null}
+{"at":"YYYY-MM-DDTHH:mm","text":"...","repeat":"daily"|"weekly"|null,"until":"YYYY-MM-DD"|null}
 - "at" is the first time to fire, in IST (24-hour), and must be in the future. A time of day with no date means its next occurrence.
-- "text" is what to remind about, in the user's own language, without the time words.
+- "text" is what to remind about, in the user's own language, without the time words. If the user wants a bot command run ("run epic", "${prefix}joke"), "text" is that command exactly as typed with the prefix, e.g. "${prefix}epic".
 - "repeat" is only set when the user asks for it ("every day", "every Monday").
+- "until" is the last day of a repeat ("every day until Dec 20", "for the next 2 weeks"); null when not asked or when "repeat" is null.
 If no time can be determined, reply {"error":true}.`;
 
 // Free-form request ("tomorrow evening call mom") → { remindAt, text, repeat } or null.
@@ -99,7 +132,11 @@ const parseNatural = async (input) => {
     : null;
   const text = typeof data?.text === "string" ? data.text.trim() : "";
   if (!at || isNaN(at) || at <= new Date() || !text) return null;
-  return { remindAt: at, text, repeat: REPEATS.includes(data.repeat) ? data.repeat : null };
+  const repeat = REPEATS.includes(data.repeat) ? data.repeat : null;
+  // an until the user asked for but we can't validate must fail, not silently repeat forever
+  const until = data.until && repeat ? parseUntil(data.until, at) : null;
+  if (data.until && repeat && !until) return null;
+  return { remindAt: at, text, repeat, until };
 };
 
 const HELP_TEXT =
@@ -107,6 +144,7 @@ const HELP_TEXT =
   `*Relative:* \`remind <time> <message>\`\n` +
   `*Specific:* \`remind 1:30PM <message>\`\n` +
   `*Repeat:* add \`repeat daily\` or \`repeat weekly\`\n` +
+  `*End date:* with repeat, add \`until 2026-12-31\` _(last day, IST)_\n` +
   `*List:* \`remind list\`\n` +
   `*Cancel:* \`remind cancel <number>\`\n` +
   `*Or just say it:* \`remind tomorrow 6pm call mom\`\n\n` +
@@ -116,10 +154,13 @@ const HELP_TEXT =
   `*Examples:*\n` +
   `\`remind 30m call mom\`\n` +
   `\`remind 9:00AM standup repeat daily\`\n` +
-  `\`remind 1w project review repeat weekly\``;
+  `\`remind 1w project review repeat weekly\`\n` +
+  `\`remind 9AM take medicine repeat daily until 2026-12-31\`\n` +
+  `\`remind 9AM ${prefix}epic repeat daily until 2026-12-17\` _(runs the command; no media/reply commands)_\n` +
+  `\`remind every day at 8am gym until Dec 31\``;
 
 const handler = async (sock, msg, from, args, msgInfoObj) => {
-  const { senderJid, sendMessageWTyping } = msgInfoObj;
+  const { senderJid, sendMessageWTyping, isOwner } = msgInfoObj;
 
   if (!args[0]) return sendMessageWTyping(from, { text: HELP_TEXT }, { quoted: msg });
 
@@ -130,7 +171,9 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
       return sendMessageWTyping(from, { text: "No pending reminders." }, { quoted: msg });
     const lines = pending
       .map((r, i) => {
-        const repeatNote = r.repeat ? ` _(repeats ${r.repeat})_` : "";
+        const repeatNote = r.repeat
+          ? ` _(repeats ${r.repeat}${r.until ? ` until ${formatDay(r.until)}` : ""})_`
+          : "";
         return `*${i + 1}.* ${r.text}${repeatNote}\n    ⏰ ${formatIST(r.remindAt)} IST`;
       })
       .join("\n\n");
@@ -173,6 +216,14 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
         ]
       : args;
 
+  // strip "until YYYY-MM-DD" too; only a real date shape counts, so "wait until Friday" stays text
+  const untilIdx = cleanArgs.findIndex(
+    (a, i) => a.toLowerCase() === "until" && /^\d{4}-\d{2}-\d{2}$/.test(cleanArgs[i + 1] ?? ""),
+  );
+  const untilStr = untilIdx !== -1 ? cleanArgs[untilIdx + 1] : null;
+  const textArgs =
+    untilIdx !== -1 ? cleanArgs.filter((_, i) => i !== untilIdx && i !== untilIdx + 1) : cleanArgs;
+
   // checked before parsing so a full queue never spends an LLM call
   const pendingCount = (await getUserReminders(senderJid)).length;
   if (pendingCount >= MAX_PENDING)
@@ -185,13 +236,13 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
     );
 
   // strict syntax first: free, instant, no API call
-  const timeStr = cleanArgs[0];
+  const timeStr = textArgs[0];
   const specificTime = parseSpecificTime(timeStr);
   const relativeMs = specificTime === null ? parseRelative(timeStr) : null;
 
-  let remindAt, text, repeat;
+  let remindAt, text, repeat, until;
   if (specificTime || relativeMs) {
-    text = cleanArgs.slice(1).join(" ").trim();
+    text = textArgs.slice(1).join(" ").trim();
     if (!text)
       return sendMessageWTyping(
         from,
@@ -200,6 +251,17 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
       );
     remindAt = specificTime ?? new Date(Date.now() + relativeMs);
     repeat = repeatVal && REPEATS.includes(repeatVal) ? repeatVal : null;
+    if (untilStr) {
+      until = repeat ? parseUntil(untilStr, remindAt) : null;
+      if (!until)
+        return sendMessageWTyping(
+          from,
+          {
+            text: "❌ `until <YYYY-MM-DD>` needs `repeat daily|weekly` and a real date after the first reminder.\nExample: `remind 9AM gym repeat daily until 2026-12-31`",
+          },
+          { quoted: msg },
+        );
+    }
   } else {
     const input = args.join(" ");
     const parsed = input.length <= MAX_NATURAL_CHARS ? await parseNatural(input) : null;
@@ -211,7 +273,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
         },
         { quoted: msg },
       );
-    ({ remindAt, text, repeat } = parsed);
+    ({ remindAt, text, repeat, until } = parsed);
     if (remindAt - Date.now() > MAX_MS)
       return sendMessageWTyping(
         from,
@@ -220,6 +282,13 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
       );
   }
 
+  if (text.startsWith(prefix) && /^remind(er)?$/i.test(text.slice(prefix.length).split(/ +/)[0]))
+    return sendMessageWTyping(
+      from,
+      { text: "❌ The remind command can't be scheduled as a command." },
+      { quoted: msg },
+    );
+  const command = asCommand(text);
   await insertReminder({
     jid: senderJid,
     from,
@@ -227,14 +296,31 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
     remindAt,
     reminded: false,
     repeat: repeat ?? null,
+    until: until ?? null,
+    command,
+    // anyone can schedule a command, but only the owner may let it run
+    approval: command ? (isOwner ? "approved" : "pending") : undefined,
     createdAt: new Date(),
   });
 
-  const repeatNote = repeat ? `\n🔁 Repeats ${repeat}` : "";
+  if (command && !isOwner)
+    notifyOwner(
+      sock,
+      `🔔 <b>Command awaiting approval</b>\n` +
+        `👤 ${msg.pushName || senderJid}\n` +
+        `▶️ <code>${text}</code>\n` +
+        `⏰ ${formatIST(remindAt)} IST${repeat ? ` · ${repeat}${until ? ` until ${formatDay(until)}` : ""}` : ""}\n` +
+        `Approve or reject on the dashboard: Scheduled.`,
+    );
+  const approvalNote =
+    command && !isOwner ? "\n⏳ Needs owner approval. You will be told here when it is decided." : "";
+  const repeatNote = repeat
+    ? `\n🔁 Repeats ${repeat}${until ? ` until ${formatDay(until)}` : ""}`
+    : "";
   return sendMessageWTyping(
     from,
     {
-      text: `✅ *Reminder set!*\n\n📝 _${text}_\n⏰ ${formatIST(remindAt)} IST${repeatNote}`,
+      text: `✅ *${command ? "Command scheduled" : "Reminder set"}!*\n\n${command ? "▶️" : "📝"} _${text}_\n⏰ ${formatIST(remindAt)} IST${repeatNote}${approvalNote}`,
     },
     { quoted: msg },
   );
@@ -242,8 +328,8 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
 
 export default () => ({
   cmd: ["remind", "reminder"],
-  desc: "Set a reminder (up to 1 week), with optional repeat. Times are in IST; plain-English times work too.",
+  desc: "Set a reminder (start up to 1 week away), with optional repeat and end date. A message that is a bot command (e.g. -epic) runs that command when due. Times are in IST; plain-English times work too.",
   usage:
-    "remind <10m|2h|1:30PM|tomorrow 6pm> <message> [repeat daily|weekly] | remind list | remind cancel <n>",
+    "remind <10m|2h|1:30PM|tomorrow 6pm> <message> [repeat daily|weekly [until YYYY-MM-DD]] | remind list | remind cancel <n>",
   handler,
 });

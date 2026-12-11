@@ -1,5 +1,6 @@
 import { createCanvas } from "@napi-rs/canvas";
 import { Sticker } from "wa-sticker-formatter";
+import { recordSticker } from "../../db/stickers.js";
 
 // @napi-rs/canvas does not resolve "Arial"/"sans-serif" through fontconfig on Linux (every glyph
 // renders as a box), so name installed families explicitly; later entries are per-glyph fallbacks.
@@ -45,6 +46,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
     await sticker.build();
     const stickerBuffer = await sticker.get();
     await sendMessageWTyping(from, { sticker: Buffer.from(stickerBuffer) }, { quoted: msg });
+    recordSticker(Buffer.from(stickerBuffer), "attp");
   } catch (err) {
     console.error("[TTS ERR]", err.message);
     sendMessageWTyping(from, { text: `❌ *Failed to create sticker*` }, { quoted: msg });

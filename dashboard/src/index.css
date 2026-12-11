@@ -1,22 +1,74 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/outfit';
+
+/* Light is the default; `.dark` on <html> switches the palette (see lib/theme.jsx). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #f4f6fa;
+  --bg-grad:
+    radial-gradient(60% 50% at 12% 8%, #bae6fd 0%, transparent 70%),
+    radial-gradient(50% 50% at 92% 92%, #99f6e4 0%, transparent 70%);
+  --s1: rgba(255, 255, 255, 0.6);
+  --s2: rgba(255, 255, 255, 0.5);
+  --s3: #e2e8f0;
+  --line: rgba(15, 23, 42, 0.09);
+  --line-hi: rgba(15, 23, 42, 0.18);
+  --accent: #0284c7;
+  --accent-fg: #ffffff;
+  --success: #059669;
+  --warning: #d97706;
+  --danger: #dc2626;
+  --purple: #7c3aed;
+  --ink: #0f172a;
+  --soft: #475569;
+  --muted: #64748b;
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #040910;
+  --bg-grad:
+    radial-gradient(55% 45% at 12% 8%, rgba(14, 116, 144, 0.45) 0%, transparent 70%),
+    radial-gradient(45% 45% at 92% 92%, rgba(13, 148, 136, 0.3) 0%, transparent 70%);
+  --s1: rgba(10, 18, 30, 0.55);
+  --s2: rgba(255, 255, 255, 0.05);
+  --s3: rgba(255, 255, 255, 0.14);
+  --line: rgba(255, 255, 255, 0.12);
+  --line-hi: rgba(255, 255, 255, 0.2);
+  --accent: #0ea5e9;
+  --accent-fg: #04121c;
+  --success: #10b981;
+  --warning: #f59e0b;
+  --danger: #ef4444;
+  --purple: #8b5cf6;
+  --ink: #f1f5f9;
+  --soft: #94a3b8;
+  --muted: #7488a0;
+  color-scheme: dark;
+}
 
 /* Design tokens -> Tailwind utilities (bg-s1, text-soft, border-line, text-accent, ...) */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-s1: var(--s1);
+  --color-s2: var(--s2);
+  --color-s3: var(--s3);
+  --color-line: var(--line);
+  --color-line-hi: var(--line-hi);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-purple: var(--purple);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-muted: var(--muted);
+}
+
 @theme {
-  --color-bg: #080c14;
-  --color-s1: #0d1420;
-  --color-s2: #121c2c;
-  --color-s3: #182236;
-  --color-line: rgba(255, 255, 255, 0.07);
-  --color-line-hi: rgba(255, 255, 255, 0.12);
-  --color-accent: #0ea5e9;
-  --color-success: #10b981;
-  --color-warning: #f59e0b;
-  --color-danger: #ef4444;
-  --color-purple: #8b5cf6;
-  --color-ink: #f1f5f9;
-  --color-soft: #94a3b8;
-  --color-muted: #4b5d72;
-  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'Product Sans', 'Outfit Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
   --animate-glow: glow 2.5s ease-in-out infinite;
   @keyframes glow {
@@ -38,28 +90,38 @@
   }
   body {
     @apply bg-bg text-ink font-sans text-sm antialiased;
+    background-image: var(--bg-grad);
+    background-attachment: fixed;
+  }
+  /* glass: every translucent surface blurs what is behind it */
+  .bg-s1 {
+    backdrop-filter: blur(20px) saturate(1.4);
   }
   button:not(:disabled),
   [role='button'] {
     cursor: pointer;
   }
+  :focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent);
+    outline-offset: 2px;
+  }
   ::-webkit-scrollbar {
-    width: 5px;
-    height: 5px;
+    width: 6px;
+    height: 6px;
   }
   ::-webkit-scrollbar-track,
   ::-webkit-scrollbar-corner {
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: var(--color-s3);
+    background: var(--s3);
     border-radius: 999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: var(--color-muted);
+    background: var(--muted);
   }
   * {
     scrollbar-width: thin;
-    scrollbar-color: var(--color-s3) transparent;
+    scrollbar-color: var(--s3) transparent;
   }
 }

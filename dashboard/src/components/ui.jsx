@@ -1,14 +1,26 @@
-// Shared Tailwind building blocks. Pages compose these instead of repeating long class strings.
+// Page-level building blocks, built on the shadcn primitives in ./ui/.
+// Pages keep importing from here; only the look changed.
+import { Loader2, Search } from 'lucide-react';
+import { Clock, Users, User, UserX, CheckCircle2, MessageSquare, Settings } from 'lucide-react';
+import { Badge as ShBadge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card as ShCard } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Input as ShInput, Textarea as ShTextarea } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
+import { cn } from '@/lib/utils';
 
-export const cx = (...c) => c.filter(Boolean).join(' ');
+export const cx = cn;
 
 /* ── Layout ─────────────────────────────────────────────────────────────────── */
 export function PageHeader({ title, sub, children }) {
   return (
-    <div className='flex flex-wrap items-start justify-between gap-3 mb-5'>
+    <div className='mb-6 flex flex-wrap items-start justify-between gap-3'>
       <div>
-        <h2 className='text-xl 2xl:text-2xl font-bold'>{title}</h2>
-        {sub && <p className='text-muted text-[0.8rem] mt-0.5'>{sub}</p>}
+        <h2 className='text-xl font-semibold tracking-tight 2xl:text-2xl'>{title}</h2>
+        {sub && <p className='mt-1 text-[0.82rem] text-soft'>{sub}</p>}
       </div>
       {children && <div className='flex flex-wrap items-center gap-2'>{children}</div>}
     </div>
@@ -17,18 +29,18 @@ export function PageHeader({ title, sub, children }) {
 
 export function Card({ className, children, ...p }) {
   return (
-    <div className={cx('bg-s1 border border-line rounded-[14px] p-5', className)} {...p}>
+    <ShCard className={cn('p-5', className)} {...p}>
       {children}
-    </div>
+    </ShCard>
   );
 }
 
 export function CardTitle({ children, sub, right }) {
   return (
-    <div className='flex items-center justify-between gap-2 mb-4'>
+    <div className='mb-4 flex items-center justify-between gap-2'>
       <div>
-        <p className='text-[0.9rem] font-semibold'>{children}</p>
-        {sub && <p className='text-xs text-muted mt-0.5'>{sub}</p>}
+        <p className='text-[0.92rem] font-semibold'>{children}</p>
+        {sub && <p className='mt-0.5 text-xs text-muted'>{sub}</p>}
       </div>
       {right}
     </div>
@@ -36,14 +48,14 @@ export function CardTitle({ children, sub, right }) {
 }
 
 export function ChartTitle({ children }) {
-  return <p className='text-[0.85rem] font-semibold text-soft mb-4'>{children}</p>;
+  return <p className='mb-4 text-[0.88rem] font-semibold'>{children}</p>;
 }
 
 export function SectionLabel({ children, className }) {
   return (
     <p
-      className={cx(
-        'text-[0.68rem] font-bold text-muted uppercase tracking-widest mb-2.5 mt-5',
+      className={cn(
+        'mb-2.5 mt-6 text-[0.7rem] font-semibold uppercase tracking-widest text-muted',
         className,
       )}
     >
@@ -55,8 +67,8 @@ export function SectionLabel({ children, className }) {
 export function StatGrid({ children, className }) {
   return (
     <div
-      className={cx(
-        'grid grid-cols-2 sm:grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-3 mb-6',
+      className={cn(
+        'mb-6 grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(170px,1fr))]',
         className,
       )}
     >
@@ -65,53 +77,64 @@ export function StatGrid({ children, className }) {
   );
 }
 
+// Pages pass emoji; the common ones render as icons, anything else shows as given.
+const STAT_ICONS = {
+  '⏱': Clock,
+  '👥': Users,
+  '👤': User,
+  '🚫': UserX,
+  '✅': CheckCircle2,
+  '💬': MessageSquare,
+  '⚙️': Settings,
+};
+
 export function StatCard({ icon, value, label, color = 'text-ink' }) {
+  const Icon = STAT_ICONS[icon];
   return (
-    <div className='flex items-center gap-3.5 bg-s1 border border-line hover:border-line-hi rounded-[14px] px-[18px] py-4 transition-colors'>
-      {icon && <span className='text-2xl shrink-0'>{icon}</span>}
+    <ShCard className='flex items-center gap-3.5 px-[18px] py-4 transition hover:-translate-y-1 hover:border-line-hi'>
+      {icon && (
+        <span className='grid size-10 shrink-0 place-items-center rounded-lg bg-accent/10 text-accent'>
+          {Icon ? <Icon className='size-5' /> : <span className='text-xl'>{icon}</span>}
+        </span>
+      )}
       <div className='min-w-0'>
-        <strong className={cx('block text-[1.4rem] font-bold leading-none', color)}>
+        <strong className={cn('block text-[1.45rem] font-semibold leading-none tabular-nums', color)}>
           {value ?? '—'}
         </strong>
-        <span className='block text-[0.7rem] text-muted uppercase tracking-wider mt-1'>
+        <span className='mt-1.5 block text-[0.7rem] font-medium uppercase tracking-wider text-muted'>
           {label}
         </span>
       </div>
-    </div>
+    </ShCard>
   );
 }
 
 /* ── Controls ───────────────────────────────────────────────────────────────── */
 const BTN = {
-  primary:
-    'inline-flex items-center justify-center gap-1.5 px-5 py-2.5 bg-accent text-white rounded-[10px] text-[0.86rem] font-semibold hover:opacity-90 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed transition',
-  ghost:
-    'inline-flex items-center justify-center gap-1.5 px-4 py-2 border border-line text-soft rounded-md text-[0.83rem] font-semibold hover:bg-s2 hover:text-ink hover:border-line-hi disabled:opacity-40 transition',
-  danger:
-    'inline-flex items-center justify-center gap-1.5 px-4 py-2 border border-danger/30 text-danger rounded-md text-[0.83rem] font-semibold hover:bg-danger/10 disabled:opacity-40 transition',
-  sm: 'px-2.5 py-1 bg-s2 border border-line rounded-md text-soft text-xs font-medium whitespace-nowrap hover:bg-s3 hover:text-ink hover:border-line-hi disabled:opacity-40 disabled:cursor-not-allowed transition',
-  smDanger:
-    'px-2.5 py-1 bg-s2 border border-danger/30 rounded-md text-danger text-xs font-medium whitespace-nowrap hover:bg-danger/10 hover:border-danger transition',
-  smAccent:
-    'px-2.5 py-1 bg-accent/10 border border-accent/30 rounded-md text-accent text-xs font-medium whitespace-nowrap hover:bg-accent/20 transition',
+  primary: {},
+  ghost: { variant: 'outline' },
+  danger: { variant: 'dangerOutline' },
+  sm: { variant: 'secondary', size: 'sm' },
+  smDanger: { variant: 'dangerOutline', size: 'sm' },
+  smAccent: { variant: 'soft', size: 'sm' },
 };
 
 export function Btn({ variant = 'primary', className, children, ...p }) {
   return (
-    <button className={cx(BTN[variant], className)} {...p}>
+    <Button className={className} {...BTN[variant]} {...p}>
       {children}
-    </button>
+    </Button>
   );
 }
 
 export function Chip({ active, children, ...p }) {
   return (
     <button
-      className={cx(
-        'px-3 py-[5px] rounded-full border text-xs font-medium whitespace-nowrap transition',
+      className={cn(
+        'whitespace-nowrap rounded-full border px-3 py-[5px] text-xs font-medium transition',
         active
-          ? 'bg-accent/10 border-accent/30 text-accent'
-          : 'bg-s1 border-line text-soft hover:bg-s2 hover:text-ink',
+          ? 'border-accent/30 bg-accent/10 text-accent'
+          : 'border-line bg-s1 text-soft hover:bg-s2 hover:text-ink',
       )}
       {...p}
     >
@@ -121,7 +144,7 @@ export function Chip({ active, children, ...p }) {
 }
 
 export function Chips({ children }) {
-  return <div className='flex flex-wrap gap-1.5 mb-4'>{children}</div>;
+  return <div className='mb-4 flex flex-wrap gap-1.5'>{children}</div>;
 }
 
 const BADGE = {
@@ -136,42 +159,34 @@ const BADGE = {
 
 export function Badge({ tone = 'off', children, className }) {
   return (
-    <span
-      className={cx(
-        'inline-block px-2 py-0.5 rounded-full text-[0.67rem] font-semibold uppercase tracking-wide whitespace-nowrap',
-        BADGE[tone],
-        className,
-      )}
+    <ShBadge
+      variant='secondary'
+      className={cn('rounded-full text-[0.67rem] uppercase tracking-wide', BADGE[tone], className)}
     >
       {children}
-    </span>
+    </ShBadge>
   );
 }
 
+// Keeps the old checkbox-style API: onChange receives { target: { checked } }.
 export function Toggle({ checked, onChange }) {
   return (
-    <label className='relative inline-block w-10 h-[22px] shrink-0'>
-      <input type='checkbox' className='peer sr-only' checked={checked} onChange={onChange} />
-      <span className="absolute inset-0 cursor-pointer rounded-full border border-line bg-s3 transition-colors peer-checked:bg-success peer-checked:border-success/30 after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:size-3.5 after:rounded-full after:bg-muted after:transition-all peer-checked:after:translate-x-[18px] peer-checked:after:bg-white" />
-    </label>
+    <Switch checked={checked} onCheckedChange={(c) => onChange({ target: { checked: c } })} />
   );
 }
 
-const FIELD =
-  'w-full px-3.5 py-2.5 bg-s2 border border-line rounded-[10px] text-ink text-[0.88rem] outline-none transition-colors focus:border-accent/50 placeholder:text-muted';
-
-export const Input = ({ className, ...p }) => <input className={cx(FIELD, className)} {...p} />;
+export const Input = ShInput;
 export const Textarea = ({ className, ...p }) => (
-  <textarea className={cx(FIELD, 'resize-y min-h-[120px]', className)} {...p} />
+  <ShTextarea className={cn('min-h-[120px]', className)} {...p} />
 );
 
 export function Field({ label, hint, children, className }) {
   return (
-    <div className={cx('flex flex-col gap-1.5', className)}>
-      <label className='text-[0.72rem] font-semibold text-soft uppercase tracking-wider'>
+    <div className={cn('flex flex-col gap-1.5', className)}>
+      <Label className='text-[0.72rem] font-semibold uppercase tracking-wider text-soft'>
         {label}{' '}
-        {hint && <span className='normal-case tracking-normal font-normal text-muted'>{hint}</span>}
-      </label>
+        {hint && <span className='font-normal normal-case tracking-normal text-muted'>{hint}</span>}
+      </Label>
       {children}
     </div>
   );
@@ -179,46 +194,42 @@ export function Field({ label, hint, children, className }) {
 
 export function SearchInput({ className, ...p }) {
   return (
-    <input
-      className={cx(
-        'w-56 2xl:w-72 max-w-full px-3.5 py-2 bg-s1 border border-line rounded-full text-[0.82rem] text-ink outline-none transition-colors focus:border-accent/50 placeholder:text-muted',
-        className,
-      )}
-      {...p}
-    />
+    <div className={cn('relative w-56 max-w-full 2xl:w-72', className)}>
+      <Search className='pointer-events-none absolute left-3 top-2.5 size-4 text-muted' />
+      <ShInput className='rounded-full pl-9' {...p} />
+    </div>
   );
 }
 
 /* ── Feedback / states ──────────────────────────────────────────────────────── */
 export function Spinner({ size = 'size-6', className }) {
-  return (
-    <span
-      className={cx(
-        'inline-block rounded-full border-2 border-s3 border-t-accent animate-spin',
-        size,
-        className,
-      )}
-    />
-  );
+  return <Loader2 className={cn('animate-spin text-accent', size, className)} />;
 }
 
+// Page-shaped placeholder instead of a lone spinner.
 export const Loading = () => (
-  <div className='p-12 text-center'>
-    <Spinner />
+  <div className='flex flex-col gap-4'>
+    <Skeleton className='h-7 w-48' />
+    <div className='grid grid-cols-2 gap-3 sm:grid-cols-4'>
+      {[0, 1, 2, 3].map((i) => (
+        <Skeleton key={i} className='h-[74px] rounded-xl' />
+      ))}
+    </div>
+    <Skeleton className='h-64 rounded-xl' />
   </div>
 );
 export const Empty = ({ children }) => (
-  <p className='p-12 text-center text-muted text-[0.84rem]'>{children}</p>
+  <p className='p-12 text-center text-[0.84rem] text-muted'>{children}</p>
 );
 export const ErrorState = ({ children }) => (
-  <p className='p-12 text-center text-danger text-[0.84rem]'>{children}</p>
+  <p className='p-12 text-center text-[0.84rem] text-danger'>{children}</p>
 );
 
 export function ErrorBox({ children, className }) {
   return (
     <div
-      className={cx(
-        'bg-danger/10 border border-danger/30 text-red-300 px-3.5 py-2.5 rounded-md text-[0.8rem]',
+      className={cn(
+        'rounded-md border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-[0.8rem] text-danger',
         className,
       )}
     >
@@ -229,9 +240,9 @@ export function ErrorBox({ children, className }) {
 
 export function ProgressBar({ pct, tone = 'bg-accent', className }) {
   return (
-    <div className={cx('h-[5px] bg-s3 rounded-full overflow-hidden', className)}>
+    <div className={cn('h-[5px] overflow-hidden rounded-full bg-s3', className)}>
       <div
-        className={cx('h-full rounded-full transition-[width] duration-500', tone)}
+        className={cn('h-full rounded-full transition-[width] duration-500', tone)}
         style={{ width: `${Math.min(pct, 100)}%` }}
       />
     </div>
@@ -239,25 +250,25 @@ export function ProgressBar({ pct, tone = 'bg-accent', className }) {
 }
 
 export const Code = ({ className, children }) => (
-  <code className={cx('font-mono text-[0.74rem] bg-s2 px-1.5 py-0.5 rounded', className)}>
+  <code className={cn('rounded bg-s2 px-1.5 py-0.5 font-mono text-[0.74rem]', className)}>
     {children}
   </code>
 );
 export const Jid = ({ children, className }) => (
-  <span className={cx('font-mono text-[0.64rem] text-muted break-all', className)}>{children}</span>
+  <span className={cn('break-all font-mono text-[0.66rem] text-muted', className)}>{children}</span>
 );
 
 /* ── Table ──────────────────────────────────────────────────────────────────── */
 export const TableWrap = ({ children }) => (
-  <div className='bg-s1 border border-line rounded-[14px] overflow-auto'>{children}</div>
+  <div className='overflow-auto rounded-2xl border border-line bg-s1 shadow-lg'>{children}</div>
 );
 export const Table = ({ children }) => (
   <table className='w-full min-w-[560px] border-collapse'>{children}</table>
 );
 export const Th = ({ className, children, ...p }) => (
   <th
-    className={cx(
-      'bg-s2 text-muted font-semibold text-[0.68rem] uppercase tracking-wider px-4 py-3 text-left whitespace-nowrap 2xl:text-xs',
+    className={cn(
+      'whitespace-nowrap bg-s2/60 px-4 py-3 text-left text-[0.68rem] font-semibold uppercase tracking-wider text-muted 2xl:text-xs',
       className,
     )}
     {...p}
@@ -266,49 +277,32 @@ export const Th = ({ className, children, ...p }) => (
   </th>
 );
 export const Tr = ({ className, children, ...p }) => (
-  <tr className={cx('border-t border-line hover:bg-s2 transition-colors', className)} {...p}>
+  <tr className={cn('border-t border-line transition-colors hover:bg-s2/60', className)} {...p}>
     {children}
   </tr>
 );
 export const Td = ({ className, children, ...p }) => (
-  <td className={cx('px-4 py-2.5 align-middle text-[0.83rem] 2xl:text-[0.9rem]', className)} {...p}>
+  <td className={cn('px-4 py-2.5 align-middle text-[0.83rem] 2xl:text-[0.9rem]', className)} {...p}>
     {children}
   </td>
 );
 
 /* ── Modal ──────────────────────────────────────────────────────────────────── */
+// Pages mount a Modal only while it is open, so it is always open here; Radix handles Esc / overlay click.
 export function Modal({ onClose, maxWidth = 'max-w-[540px]', children }) {
   return (
-    <div
-      className='fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/60 backdrop-blur-[3px]'
-      onClick={onClose}
-    >
-      <div
-        className={cx(
-          'w-full max-h-[88vh] overflow-y-auto bg-s1 border border-line-hi rounded-[18px] p-[22px] shadow-2xl',
-          maxWidth,
-        )}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {children}
-      </div>
-    </div>
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className={maxWidth}>{children}</DialogContent>
+    </Dialog>
   );
 }
 
-export function ModalHeader({ title, sub, onClose }) {
+// onClose unused: DialogContent already renders the close button.
+export function ModalHeader({ title, sub }) {
   return (
-    <div className='flex items-start justify-between gap-3 mb-4'>
-      <div className='min-w-0'>
-        <div className='text-base font-bold mb-1'>{title}</div>
-        {sub}
-      </div>
-      <button
-        className='shrink-0 px-2 py-1 rounded-md text-muted hover:text-ink hover:bg-s3 leading-none transition-colors'
-        onClick={onClose}
-      >
-        ✕
-      </button>
+    <div className='mb-4 min-w-0 pr-6'>
+      <DialogTitle className='mb-1 text-base font-semibold'>{title}</DialogTitle>
+      {sub}
     </div>
   );
 }

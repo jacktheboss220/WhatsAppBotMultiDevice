@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="referrer" content="no-referrer" />
+<title>My Eva profile</title>
+<link rel="icon" type="image/png" href="/favicon.png" />
+<script>
+  try {
+    var t = localStorage.getItem('eva-theme');
+    if (t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches)
+      document.documentElement.classList.add('dark');
+  } catch (e) {}
+</script>
+<style>
+  :root { --bg:#f4f6fa; --card:#fff; --surface:#f1f5f9; --border:rgba(15,23,42,.09); --accent:#0284c7; --accent-dim:rgba(2,132,199,.1);
+    --success:#059669; --danger:#dc2626; --text:#0f172a; --soft:#475569; --muted:#64748b; color-scheme:light; }
+  html.dark { --bg:#080c14; --card:#0d1420; --surface:#121c2c; --border:rgba(255,255,255,.07); --accent:#3b82f6; --accent-dim:rgba(59,130,246,.1);
+    --success:#10b981; --danger:#ef4444; --text:#f1f5f9; --soft:#94a3b8; --muted:#64748b; color-scheme:dark; }
+  *,*::before,*::after { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; background:var(--bg); color:var(--text); min-height:100vh; padding:24px 16px; }
+  main { max-width:560px; margin:0 auto; display:flex; flex-direction:column; gap:14px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:20px; }
+  h1 { font-size:1.2rem; } h2 { font-size:.72rem; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin-bottom:12px; }
+  .row { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+  .muted { color:var(--muted); font-size:.8rem; } .soft { color:var(--soft); font-size:.85rem; }
+  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:4px; }
+  .stat { background:var(--surface); border-radius:10px; padding:10px; text-align:center; }
+  .stat b { display:block; font-size:1.05rem; } .stat span { font-size:.68rem; color:var(--muted); text-transform:uppercase; }
+  .bar { height:6px; border-radius:99px; background:var(--surface); overflow:hidden; margin:8px 0 4px; }
+  .bar i { display:block; height:100%; background:var(--accent); border-radius:99px; }
+  label { display:block; font-size:.72rem; font-weight:600; text-transform:uppercase; letter-spacing:.05em; color:var(--soft); margin:12px 0 5px; }
+  input, textarea { width:100%; padding:9px 11px; border-radius:9px; border:1px solid var(--border); background:var(--surface); color:var(--text); font:inherit; font-size:.9rem; }
+  input:focus, textarea:focus { outline:2px solid var(--accent); outline-offset:-1px; }
+  textarea { resize:vertical; min-height:64px; }
+  button { padding:9px 16px; border-radius:9px; border:0; background:var(--accent); color:#fff; font:inherit; font-weight:600; font-size:.85rem; cursor:pointer; }
+  button.ghost { background:var(--surface); color:var(--soft); } button:disabled { opacity:.5; cursor:default; }
+  .li { display:flex; justify-content:space-between; padding:6px 0; border-top:1px solid var(--border); font-size:.85rem; } .li:first-child { border-top:0; }
+  #msg { font-size:.82rem; min-height:1.2em; } .ok { color:var(--success); } .err { color:var(--danger); }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div id="gate" class="card" hidden>
+    <h1>My Eva profile</h1>
+    <p class="soft" style="margin-top:8px" id="gateMsg"></p>
+  </div>
+
+  <div id="app" hidden>
+    <div class="card">
+      <div class="row">
+        <div><h1 id="who"></h1><p class="muted" id="sub"></p></div>
+        <button class="ghost" id="logout">Sign out</button>
+      </div>
+      <p id="blocked" class="err" style="margin-top:10px" hidden>Your account is blocked. You can view your stats but not edit them.</p>
+    </div>
+
+    <div class="card">
+      <h2>Rank</h2>
+      <div class="row"><b id="rank"></b><span class="muted" id="total"></span></div>
+      <div class="bar"><i id="prog"></i></div>
+      <p class="muted" id="next"></p>
+    </div>
+
+    <div class="card"><h2>Messages</h2><div class="grid" id="counts"></div></div>
+    <div class="card" id="groupsCard" hidden><h2>Top groups</h2><div id="groups"></div></div>
+    <div class="card" id="warnCard" hidden><h2>Warnings</h2><div id="warns"></div></div>
+
+    <form class="card" id="form">
+      <h2>Edit profile</h2>
+      <label for="nickname">Nickname</label>
+      <input id="nickname" maxlength="30" placeholder="What Eva calls you" />
+      <label for="customStealText">Sticker pack text</label>
+      <input id="customStealText" maxlength="40" placeholder="Pack/author name on your stickers" />
+      <label for="bio">Bio</label>
+      <textarea id="bio" maxlength="120" placeholder="Shown under your name in -rank"></textarea>
+      <div class="row" style="margin-top:14px"><span id="msg"></span><button id="save">Save</button></div>
+    </form>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const api = async (path, method = 'GET', body) => {
+  const r = await fetch(path, { method, credentials: 'same-origin', headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(d.error || 'Something went wrong'), { status: r.status });
+  return d;
+};
+const gate = (text) => { $('app').hidden = true; $('gate').hidden = false; $('gateMsg').textContent = text; };
+const li = (a, b) => { const d = document.createElement('div'); d.className = 'li'; const x = document.createElement('span'); x.textContent = a; const y = document.createElement('b'); y.textContent = b; d.append(x, y); return d; };
+
+function render(m) {
+  $('gate').hidden = true; $('app').hidden = false;
+  $('who').textContent = m.nickname || m.name || 'You';
+  $('sub').textContent = [m.name && m.nickname ? m.name : '', m.phone].filter(Boolean).join(' · ');
+  $('blocked').hidden = !m.isBlock;
+  $('rank').textContent = `${m.rank.emoji} ${m.rank.name}`;
+  $('total').textContent = `${m.counts.total.toLocaleString()} messages`;
+  const n = m.next;
+  $('prog').style.width = n ? `${Math.min(100, (m.counts.total / n.at) * 100)}%` : '100%';
+  $('next').textContent = n ? `${n.remaining.toLocaleString()} more for ${n.emoji} ${n.name}` : 'Top rank reached 🎉';
+  $('counts').replaceChildren(...[['Text', 'text'], ['Image', 'image'], ['Video', 'video'], ['Sticker', 'sticker'], ['PDF', 'pdf']].map(([l, k]) => {
+    const d = document.createElement('div'); d.className = 'stat';
+    const b = document.createElement('b'); b.textContent = m.counts[k].toLocaleString();
+    const s = document.createElement('span'); s.textContent = l; d.append(b, s); return d;
+  }));
+  $('groupsCard').hidden = !m.groups.length;
+  $('groups').replaceChildren(...m.groups.map((g) => li(g.name, g.count.toLocaleString())));
+  $('warnCard').hidden = !m.warnings.length;
+  $('warns').replaceChildren(...m.warnings.map((w) => li(w.group, `${w.count}/3`)));
+  for (const f of ['nickname', 'customStealText', 'bio']) { $(f).value = m[f]; $(f).disabled = m.isBlock; }
+  $('save').disabled = m.isBlock;
+}
+
+async function load() {
+  try { render(await api('/api/me')); }
+  catch (e) { gate(e.status === 401 ? 'Send -me to the bot on WhatsApp to get your private link.' : e.message); }
+}
+
+$('form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = $('msg'); msg.className = ''; msg.textContent = 'Saving…';
+  try {
+    await api('/api/me', 'PATCH', { nickname: $('nickname').value, customStealText: $('customStealText').value, bio: $('bio').value });
+    msg.className = 'ok'; msg.textContent = 'Saved ✓'; load();
+  } catch (err) { msg.className = 'err'; msg.textContent = err.message; }
+});
+$('logout').addEventListener('click', async () => { await api('/api/me/logout', 'POST').catch(() => {}); gate('Signed out. Send -me to the bot for a new link.'); });
+
+(async () => {
+  const t = new URLSearchParams(location.hash.slice(1)).get('t');
+  if (t) {
+    history.replaceState(null, '', '/me'); // drop the token from the address bar
+    try { await api('/api/me/login', 'POST', { token: t }); }
+    catch (e) { return gate(e.message); }
+  }
+  load();
+})();
+</script>
+</body>
+</html>

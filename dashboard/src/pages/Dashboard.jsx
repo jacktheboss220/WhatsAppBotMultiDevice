@@ -1,55 +1,37 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  Chart as ChartJS,
-  ArcElement,
-  RadialLinearScale,
-  BarElement,
-  CategoryScale,
-  LinearScale,
-  Tooltip,
-  Legend,
-} from 'chart.js';
-import { PolarArea, Bar } from 'react-chartjs-2';
-import { getStats, getAnalytics, getActivity, fmtUptime } from '../lib/api.js';
+import { Doughnut, Line } from 'react-chartjs-2';
+import { ArrowRight, Clock, MessageSquare, Terminal, UsersRound } from 'lucide-react';
+import { getActivity, getAnalytics, getStats, getTimeseries, fmtUptime } from '../lib/api.js';
 import { useWebSocket } from '../hooks/useWebSocket.js';
 import { useWsEvent } from '../hooks/useWsEvent.js';
 import { useToast } from '../App.jsx';
-import {
-  Card,
-  ChartTitle,
-  Code,
-  Empty,
-  Loading,
-  PageHeader,
-  StatCard,
-  StatGrid,
-  cx,
-} from '../components/ui.jsx';
+import { useTheme } from '../lib/theme.jsx';
+import { chartTheme } from '../lib/chartTheme.js';
+import { areaGradient } from '../lib/charts.js';
+import '../lib/charts.js';
+import { Delta, NoTrendData, Sparkline } from '../components/charts.jsx';
+import { Card, ChartTitle, Code, Empty, Loading, PageHeader, cx } from '../components/ui.jsx';
 
-ChartJS.register(
-  ArcElement,
-  RadialLinearScale,
-  BarElement,
-  CategoryScale,
-  LinearScale,
-  Tooltip,
-  Legend,
-);
+function Kpi({ icon: Icon, label, value, sub, spark, delta }) {
+  return (
+    <Card className='flex flex-col gap-2 p-4'>
+      <div className='flex items-center justify-between text-muted'>
+        <span className='text-[0.7rem] font-medium uppercase tracking-wider'>{label}</span>
+        <Icon className='size-4' />
+      </div>
+      <div className='flex items-end justify-between gap-2'>
+        <strong className='text-[1.7rem] font-semibold leading-none tabular-nums'>{value ?? '—'}</strong>
+        {delta}
+      </div>
+      {spark ? <Sparkline values={spark} className='text-accent' /> : <div className='h-7' />}
+      {sub && <p className='-mt-1 text-xs text-muted'>{sub}</p>}
+    </Card>
+  );
+}
 
-const PIE_COLORS = ['#0ea5e9', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444'];
-
-const TOOLTIP = {
-  backgroundColor: '#0d1420',
-  borderColor: 'rgba(255,255,255,0.12)',
-  borderWidth: 1,
-  titleColor: '#94a3b8',
-  bodyColor: '#e2e8f0',
-  padding: 10,
-  cornerRadius: 8,
-  boxWidth: 8,
-  boxHeight: 8,
-};
+const MIX_COLORS = ['accent', 'success', 'warning', 'purple', 'danger'];
+const MIX_LABELS = ['Text', 'Image', 'Video', 'Sticker', 'PDF'];
 
 const ACTIVITY_META = {
   command_used: { icon: '⚙️', label: 'Command', cls: 'text-accent bg-accent/10' },
@@ -92,17 +74,21 @@ function ActivityDetail({ kind, detail }) {
 }
 
 export default function Dashboard() {
+  useTheme(); // re-render on theme change so chart colours follow
+  const t = chartTheme();
   const toast = useToast();
   const [stats, setStats] = useState(null);
+  const [series, setSeries] = useState([]);
   const [analytics, setAnalytics] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activity, setActivity] = useState([]);
   const wsStatus = useWebSocket();
 
   useEffect(() => {
-    Promise.all([getStats(), getAnalytics(), getActivity()])
-      .then(([s, a, act]) => {
+    Promise.all([getStats(), getTimeseries(14), getAnalytics(), getActivity()])
+      .then(([s, ts, a, act]) => {
         setStats(s);
+        setSeries(ts.days);
         setAnalytics(a);
         setActivity((act.activity || []).slice().reverse());
       })
@@ -114,251 +100,222 @@ export default function Dashboard() {
     const ev = data.event || data;
     if (ev?.id) setActivity((prev) => [ev, ...prev.slice(0, 19)]);
   }, []);
-
   const handleActivitySnapshot = useCallback((data) => {
     if (data.activity?.length) setActivity(data.activity.slice().reverse());
   }, []);
-
   useWsEvent('activity', handleActivity);
   useWsEvent('activity_snapshot', handleActivitySnapshot);
 
   if (loading) return <Loading />;
 
-  const typeData = analytics
-    ? [
-        { name: 'Text', value: analytics.typeBreakdown.text },
-        { name: 'Image', value: analytics.typeBreakdown.image },
-        { name: 'Video', value: analytics.typeBreakdown.video },
-        { name: 'Sticker', value: analytics.typeBreakdown.sticker },
-        { name: 'PDF', value: analytics.typeBreakdown.pdf },
-      ].filter((d) => d.value > 0)
-    : [];
-
-  const topGroups = analytics?.topGroups?.slice(0, 6) || [];
-
-  const polarData = {
-    labels: typeData.map((d) => d.name),
-    datasets: [
-      {
-        data: typeData.map((d) => d.value),
-        backgroundColor: PIE_COLORS.map((c) => c + 'bb'),
-        borderColor: PIE_COLORS,
-        borderWidth: 1.5,
-      },
-    ],
-  };
-
-  const groupBarData = {
-    labels: topGroups.map((g) => g.name),
-    datasets: [
-      {
-        data: topGroups.map((g) => g.messages),
-        backgroundColor: '#0ea5e9',
-        borderRadius: 4,
-        barThickness: 22,
-      },
-    ],
-  };
-
   const connected = wsStatus === 'connected';
+  const today = series.at(-1);
+  const yesterday = series.at(-2);
+  const hasTrend = series.some((d) => d.msgs || d.cmds);
+  const mix = analytics ? Object.values(analytics.typeBreakdown) : [];
+  const mixTotal = mix.reduce((a, b) => a + b, 0);
+
+  const trend = {
+    labels: series.map((d) => d.date.slice(5)),
+    datasets: [
+      {
+        label: 'Messages',
+        data: series.map((d) => d.msgs),
+        borderColor: t.accent,
+        backgroundColor: areaGradient(t.accent),
+        fill: true,
+        tension: 0.35,
+        pointRadius: 0,
+        pointHoverRadius: 4,
+        borderWidth: 2,
+      },
+      {
+        label: 'Commands',
+        data: series.map((d) => d.cmds),
+        borderColor: t.warning,
+        tension: 0.35,
+        pointRadius: 0,
+        pointHoverRadius: 4,
+        borderWidth: 2,
+        borderDash: [5, 4],
+      },
+    ],
+  };
 
   const shortcuts = [
-    {
-      to: '/commands',
-      icon: '⚙️',
-      label: 'Manage Commands',
-      sub: `${(stats?.disabledGlobally || []).length} disabled`,
-    },
-    {
-      to: '/groups',
-      icon: '👥',
-      label: 'Manage Groups',
-      sub: `${analytics?.activeGroups ?? '—'} active`,
-    },
-    {
-      to: '/members',
-      icon: '👤',
-      label: 'View Members',
-      sub: `${analytics?.blockedMembers ?? '—'} blocked`,
-    },
-    { to: '/dm', icon: '✉️', label: 'Direct Message', sub: 'Message any user' },
-    { to: '/broadcast', icon: '📢', label: 'Broadcast', sub: 'Send to all groups' },
-    { to: '/logs', icon: '📋', label: 'Logs', sub: 'Live bot output' },
+    { to: '/dm', icon: MessageSquare, label: 'Send a message', sub: 'User, group or broadcast' },
+    { to: '/groups', icon: UsersRound, label: 'Manage groups', sub: `${stats?.groupCount ?? '—'} groups` },
+    { to: '/commands', icon: Terminal, label: 'Commands', sub: `${(stats?.disabledGlobally || []).length} disabled` },
+    { to: '/logs', icon: Clock, label: 'Live logs', sub: 'Bot output' },
   ];
 
   return (
     <div>
-      <PageHeader title='Dashboard' sub="Overview of your bot's activity and health.">
+      <PageHeader title='Dashboard' sub="Today at a glance — activity, trends and what the bot is doing.">
         <span
           className={cx(
-            'flex items-center gap-[7px] text-[0.82rem]',
+            'flex items-center gap-[7px] rounded-full border border-line bg-s1 px-3 py-1 text-[0.8rem]',
             connected ? 'text-success' : 'text-muted',
           )}
         >
-          <span
-            className={cx(
-              'size-1.5 rounded-full',
-              connected ? 'bg-success animate-glow' : 'bg-danger',
-            )}
-          />
-          {connected ? 'Bot Online' : wsStatus === 'connecting' ? 'Connecting…' : 'Bot Offline'}
+          <span className={cx('size-1.5 rounded-full', connected ? 'animate-glow bg-success' : 'bg-danger')} />
+          {connected ? 'Bot online' : wsStatus === 'connecting' ? 'Connecting…' : 'Bot offline'}
         </span>
       </PageHeader>
 
-      <StatGrid>
-        <StatCard icon='👥' value={stats?.groupCount} label='Total Groups' />
-        <StatCard
-          icon='✅'
-          value={analytics?.activeGroups}
-          label='Active Groups'
-          color='text-success'
+      <div className='mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4'>
+        <Kpi
+          icon={MessageSquare}
+          label='Messages today'
+          value={today?.msgs.toLocaleString()}
+          spark={series.map((d) => d.msgs)}
+          delta={<Delta now={today?.msgs} before={yesterday?.msgs} />}
+          sub='vs yesterday'
         />
-        <StatCard icon='👤' value={stats?.memberCount} label='Total Members' />
-        <StatCard
-          icon='🚫'
-          value={analytics?.blockedMembers}
-          label='Blocked Members'
-          color='text-danger'
+        <Kpi
+          icon={Terminal}
+          label='Commands today'
+          value={today?.cmds.toLocaleString()}
+          spark={series.map((d) => d.cmds)}
+          delta={<Delta now={today?.cmds} before={yesterday?.cmds} />}
+          sub='vs yesterday'
         />
-        <StatCard
-          icon='💬'
-          value={analytics?.totalMessages?.toLocaleString()}
-          label='Total Messages'
+        <Kpi
+          icon={UsersRound}
+          label='Active groups'
+          value={analytics ? `${analytics.activeGroups} / ${analytics.totalGroups}` : null}
+          sub={`${stats?.memberCount ?? '—'} members · ${analytics?.blockedMembers ?? 0} blocked`}
         />
-        <StatCard icon='⏱' value={stats ? fmtUptime(stats.uptime) : null} label='Uptime' />
-      </StatGrid>
+        <Kpi icon={Clock} label='Uptime' value={stats ? fmtUptime(stats.uptime) : null} sub='since last restart' />
+      </div>
 
-      <div className='grid grid-cols-1 lg:grid-cols-2 gap-3.5 mb-3.5'>
+      <div className='mb-4 grid grid-cols-1 gap-4 lg:grid-cols-[2fr_1fr]'>
         <Card>
-          <ChartTitle>Top Groups by Messages</ChartTitle>
-          {topGroups.length ? (
-            <div className='h-[clamp(220px,28vh,480px)]'>
-              <Bar
-                data={groupBarData}
+          <ChartTitle>Messages &amp; commands · last 14 days</ChartTitle>
+          {hasTrend ? (
+            <div className='h-[260px]'>
+              <Line
+                data={trend}
                 options={{
-                  indexAxis: 'y',
                   responsive: true,
                   maintainAspectRatio: false,
+                  interaction: { mode: 'index', intersect: false },
                   plugins: {
-                    legend: { display: false },
-                    tooltip: {
-                      ...TOOLTIP,
-                      callbacks: { label: (ctx) => ` ${ctx.parsed.x.toLocaleString()} msgs` },
-                    },
+                    legend: { position: 'bottom', labels: { color: t.label, usePointStyle: true, boxWidth: 8, font: { size: 11 } } },
+                    tooltip: t.tooltip,
                   },
                   scales: {
-                    x: {
-                      grid: { color: 'rgba(255,255,255,0.05)' },
-                      ticks: { color: '#4b5d72', font: { size: 11 } },
-                      border: { display: false },
-                    },
-                    y: {
-                      grid: { display: false },
-                      ticks: { color: '#94a3b8', font: { size: 11 } },
-                      border: { display: false },
-                    },
+                    x: { grid: { display: false }, ticks: { color: t.tick, font: { size: 10 }, maxTicksLimit: 7 }, border: { display: false } },
+                    y: { beginAtZero: true, grid: { color: t.grid }, ticks: { color: t.tick, font: { size: 10 }, precision: 0 }, border: { display: false } },
                   },
                 }}
               />
             </div>
           ) : (
-            <Empty>No group data yet.</Empty>
+            <NoTrendData />
           )}
         </Card>
 
         <Card>
-          <ChartTitle>Message Type Breakdown</ChartTitle>
-          {typeData.length ? (
-            <div className='h-[clamp(220px,28vh,480px)]'>
-              <PolarArea
-                data={polarData}
+          <ChartTitle>Message mix</ChartTitle>
+          {mixTotal ? (
+            <div className='relative mx-auto h-[220px] max-w-[260px]'>
+              <Doughnut
+                data={{
+                  labels: MIX_LABELS,
+                  datasets: [
+                    {
+                      data: mix,
+                      backgroundColor: MIX_COLORS.map((c) => t[c]),
+                      borderColor: t.surface,
+                      borderWidth: 3,
+                    },
+                  ],
+                }}
                 options={{
                   responsive: true,
                   maintainAspectRatio: false,
-                  plugins: {
-                    legend: {
-                      labels: { color: '#94a3b8', font: { size: 11 }, boxWidth: 10, padding: 12 },
-                    },
-                    tooltip: {
-                      ...TOOLTIP,
-                      callbacks: { label: (ctx) => ` ${ctx.parsed.r.toLocaleString()} Messages` },
-                    },
-                  },
-                  scales: {
-                    r: {
-                      grid: { color: 'rgba(255,255,255,0.07)' },
-                      ticks: {
-                        color: '#4b5d72',
-                        font: { size: 9 },
-                        backdropColor: 'transparent',
-                        maxTicksLimit: 4,
-                      },
-                      angleLines: { color: 'rgba(255,255,255,0.07)' },
-                    },
-                  },
+                  cutout: '68%',
+                  plugins: { legend: { display: false }, tooltip: t.tooltip },
                 }}
               />
+              <div className='pointer-events-none absolute inset-0 flex flex-col items-center justify-center'>
+                <strong className='text-2xl font-semibold tabular-nums'>{mixTotal.toLocaleString()}</strong>
+                <span className='text-[0.68rem] uppercase tracking-wider text-muted'>all time</span>
+              </div>
             </div>
           ) : (
             <Empty>No message data yet.</Empty>
           )}
+          {mixTotal > 0 && (
+            <div className='mt-3 flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs text-soft'>
+              {MIX_LABELS.map((l, i) => (
+                <span key={l} className='flex items-center gap-1.5'>
+                  <span className='size-2 rounded-full' style={{ background: t[MIX_COLORS[i]] }} />
+                  {l} {mixTotal ? Math.round((mix[i] / mixTotal) * 100) : 0}%
+                </span>
+              ))}
+            </div>
+          )}
         </Card>
       </div>
 
-      <div className='grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-2.5 mb-[18px]'>
-        {shortcuts.map(({ to, icon, label, sub }) => (
-          <Link
-            key={to}
-            to={to}
-            className='flex items-center gap-3 bg-s1 border border-line hover:border-line-hi rounded-[14px] px-[18px] py-4 transition-colors'
-          >
-            <span className='text-2xl shrink-0'>{icon}</span>
-            <div>
-              <div className='text-[0.85rem] font-semibold'>{label}</div>
-              <div className='text-[0.72rem] text-muted mt-0.5'>{sub}</div>
-            </div>
-          </Link>
-        ))}
-      </div>
-
-      <Card>
-        <ChartTitle>Recent Activity</ChartTitle>
-        {activity.length === 0 ? (
-          <Empty>No activity yet. Use the bot to see live events here.</Empty>
-        ) : (
-          <div className='flex flex-col'>
-            {activity.map((ev) => {
-              const m = ACTIVITY_META[ev.kind] || {
-                icon: '•',
-                label: ev.kind,
-                cls: 'text-soft bg-s2',
-              };
-              return (
-                <div
-                  key={ev.id}
-                  className='flex items-center gap-2.5 py-[9px] border-b border-line last:border-b-0 text-[0.82rem]'
-                >
-                  <span className='w-5 shrink-0 text-center text-base'>{m.icon}</span>
-                  <span
-                    className={cx(
-                      'shrink-0 px-2 py-0.5 rounded-full text-[0.66rem] font-bold uppercase tracking-wide',
-                      m.cls,
-                    )}
+      <div className='grid grid-cols-1 gap-4 lg:grid-cols-[2fr_1fr]'>
+        <Card>
+          <ChartTitle>Recent activity</ChartTitle>
+          {activity.length === 0 ? (
+            <Empty>No activity yet. Use the bot to see live events here.</Empty>
+          ) : (
+            <div className='flex flex-col'>
+              {activity.map((ev) => {
+                const m = ACTIVITY_META[ev.kind] || { icon: '•', label: ev.kind, cls: 'text-soft bg-s2' };
+                return (
+                  <div
+                    key={ev.id}
+                    className='flex items-center gap-2.5 border-b border-line py-[9px] text-[0.82rem] last:border-b-0'
                   >
-                    {m.label}
-                  </span>
-                  <span className='flex-1 min-w-0 text-soft break-words'>
-                    <ActivityDetail kind={ev.kind} detail={ev.detail || {}} />
-                  </span>
-                  <span className='shrink-0 whitespace-nowrap text-[0.72rem] text-muted'>
-                    {fmtAgo(ev.ts)}
-                  </span>
-                </div>
-              );
-            })}
+                    <span className='w-5 shrink-0 text-center text-base'>{m.icon}</span>
+                    <span
+                      className={cx(
+                        'shrink-0 rounded-full px-2 py-0.5 text-[0.66rem] font-semibold uppercase tracking-wide',
+                        m.cls,
+                      )}
+                    >
+                      {m.label}
+                    </span>
+                    <span className='min-w-0 flex-1 break-words text-soft'>
+                      <ActivityDetail kind={ev.kind} detail={ev.detail || {}} />
+                    </span>
+                    <span className='shrink-0 whitespace-nowrap text-[0.72rem] text-muted'>{fmtAgo(ev.ts)}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+
+        <Card>
+          <ChartTitle>Quick actions</ChartTitle>
+          <div className='flex flex-col gap-1'>
+            {shortcuts.map(({ to, icon: Icon, label, sub }) => (
+              <Link
+                key={to}
+                to={to}
+                className='group flex items-center gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-s2'
+              >
+                <span className='grid size-9 shrink-0 place-items-center rounded-lg bg-accent/10 text-accent'>
+                  <Icon className='size-4' />
+                </span>
+                <span className='min-w-0 flex-1'>
+                  <span className='block text-[0.85rem] font-medium'>{label}</span>
+                  <span className='block text-xs text-muted'>{sub}</span>
+                </span>
+                <ArrowRight className='size-4 text-muted opacity-0 transition-opacity group-hover:opacity-100' />
+              </Link>
+            ))}
           </div>
-        )}
-      </Card>
+        </Card>
+      </div>
     </div>
   );
 }

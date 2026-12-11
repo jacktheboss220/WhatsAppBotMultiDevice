@@ -1,4 +1,5 @@
 import { getGroupData, group } from "../../../db/groupData.js";
+import { aliasesOf } from "../../../utils/commandLoader.js";
 
 // Admins must always be able to undo a block, so these can never be blocked themselves.
 export const PROTECTED = new Set(["blockc", "emptyc", "getblockc", "removec"]);
@@ -34,8 +35,11 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
       if (!wanted.length)
         return sendMessageWTyping(from, { text: `Enter a command to block` }, { quoted: msg });
 
-      const refused = wanted.filter((c) => PROTECTED.has(c));
-      const fresh = wanted.filter((c) => !PROTECTED.has(c) && !blockedNow.includes(c));
+      const refused = wanted.filter((c) => aliasesOf(c).some((a) => PROTECTED.has(a)));
+      // Block every alias of each command so none of them still works.
+      const fresh = [
+        ...new Set(wanted.filter((c) => !refused.includes(c)).flatMap((c) => aliasesOf(c))),
+      ].filter((c) => !blockedNow.includes(c));
       let text = "";
       if (fresh.length && blockedNow.length + fresh.length > MAX_BLOCKED) {
         return sendMessageWTyping(
@@ -70,13 +74,14 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
       );
 
     case "removec": {
-      const wanted = parseCommandList(args.join(","));
-      if (!wanted.length)
+      const typed = parseCommandList(args.join(","));
+      if (!typed.length)
         return sendMessageWTyping(from, { text: `Enter a command to unblock` }, { quoted: msg });
+      const wanted = [...new Set(typed.flatMap((c) => aliasesOf(c)))];
       await group.updateOne({ _id: from }, { $pullAll: { cmdBlocked: wanted } });
       return sendMessageWTyping(
         from,
-        { text: "*UnBlocked* _" + wanted.join(", ") + "_ *in this Group*." },
+        { text: "*UnBlocked* _" + typed.join(", ") + "_ *in this Group*." },
         { quoted: msg },
       );
     }

@@ -123,3 +123,17 @@ export async function askHeavy(messages, { maxTokens = 512, timeoutMs = NVIDIA_T
   }
   return askGemini(messages, maxTokens, reason);
 }
+
+// Models answer in Markdown however they are told not to; WhatsApp only knows *bold* _italic_ ~strike~ and "- " lists.
+export const toWhatsApp = (text) =>
+  String(text)
+    .replace(/```[a-z]*\n?/gi, "")
+    .replace(/`([^`\n]+)`/g, "$1")
+    .replace(/^(\s*)[*+•]\s+/gm, "$1- ") // "* item" would otherwise read as a stray bold marker
+    .replace(/^#{1,6}\s+(.+?)\s*#*$/gm, "*$1*")
+    .replace(/(\*\*|__)\s*(.+?)\s*\1/g, "*$2*")
+    .replace(/~~(.+?)~~/g, "~$1~")
+    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, "$1 ($2)")
+    .replace(/^[-*_]{3,}$/gm, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();

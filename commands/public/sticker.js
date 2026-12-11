@@ -2,9 +2,10 @@
 dotenv.config();
 
 import { downloadMediaMessage } from "baileys";
-import WSF from "wa-sticker-formatter";
+import { addExifNodeWebpmux } from "../../utils/stickerExif.js";
 import memoryManager from "../../utils/memory.js";
 import { getMediaFlags } from "../../utils/mediaFlags.js";
+import { recordSticker } from "../../db/stickers.js";
 
 import ffmpeg from "fluent-ffmpeg";
 
@@ -107,7 +108,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
           `-vcodec`,
           `libwebp`,
           `-vf`,
-          `scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:-1:-1:color=black@0,fps=fps=15`,
+          `scale=512:512:force_original_aspect_ratio=decrease,format=rgba,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,format=yuva420p,fps=fps=15`,
           `-lossless`,
           `0`,
           `-q:v`,
@@ -137,8 +138,13 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
   const media = isTaggedImage ? getRandom(".png") : getRandom(".mp4");
 
   if (isMedia || isTaggedImage || isTaggedVideo) {
-    if (msg.message?.videoMessage?.seconds > 11) {
-      return sendMessageWTyping(from, { text: "Send less than 11 seconds." }, { quoted: msg });
+    // ffmpeg `-t 9` below already trims any length; just tell the user.
+    if (msg.message?.videoMessage?.seconds > 9) {
+      await sendMessageWTyping(
+        from,
+        { text: "⚠️ Video is too long. Making the sticker from the first 9 seconds only." },
+        { quoted: msg },
+      );
     }
 
     try {
@@ -202,15 +208,14 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
         .on("end", async () => {
           try {
             if (!fs.existsSync(ran)) throw new Error("Output sticker file not created");
-            const isVideoSticker = type === "videoMessage" || isTaggedVideo;
-            const stickerBuffer = isVideoSticker
-              ? await readFile(ran)
-              : await WSF.setMetadata(packName, authorName, ran);
+            // Video stickers used to skip metadata; this writer also handles animated WebP.
+            const stickerBuffer = await addExifNodeWebpmux(await readFile(ran), packName, authorName);
             await sendMessageWTyping(
               from,
               { sticker: Buffer.from(stickerBuffer) },
               { quoted: msg },
             );
+            recordSticker(Buffer.from(stickerBuffer), "sticker", { animated: isVideoType });
             resolve();
           } catch (err) {
             reject(err);

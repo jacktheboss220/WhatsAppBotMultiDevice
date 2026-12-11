@@ -3,7 +3,8 @@ import getCommand from "./messages.js";
 import getGroupEvent from "./groupEvent.js";
 import getCallEvent from "./callEvents.js";
 import groupMetaStore from "../cache/groupMetaStore.js";
-import { setGroupMeta, delGroupMeta, isRedisEnabled } from "../cache/redisCache.js";
+import { invalidateGroup } from "../cache/invalidateGroup.js";
+import { setGroupMeta, isRedisEnabled } from "../cache/redisCache.js";
 
 // Group metadata entries live 1h; warming only once at connect meant every group expired together
 // ~1h later and the next message in each (worst: 900-member groups) paid a live fetch. Re-warm just
@@ -18,9 +19,7 @@ const warmGroups = (sock, cache) =>
       // Groups the bot left / was removed from must not stay cached (sends to them 406)
       for (const jid of groupMetaStore.keys()) {
         if (!groups[jid]) {
-          groupMetaStore.del(jid);
-          cache.del(jid + ":groupMetadata");
-          delGroupMeta(jid);
+          invalidateGroup(cache, jid);
         }
       }
       for (const [jid, meta] of Object.entries(groups)) {
@@ -70,6 +69,12 @@ const events = async (sock, startSock, cache) => {
 
       if (event["group-participants.update"]) {
         await getGroupEvent(sock, event["group-participants.update"], cache);
+      }
+
+      // Subject/announce/restrict/ephemeral changes and newly joined groups carry no participant
+      // event, so without this the cached copy stays stale until the next warm-up.
+      for (const g of [...(event["groups.update"] || []), ...(event["groups.upsert"] || [])]) {
+        if (g?.id) await invalidateGroup(cache, g.id);
       }
 
       if (event["call"]) {

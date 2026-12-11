@@ -56,26 +56,26 @@ Run the bot (`bun start`) alongside the Vite dev server.
 
 Copy `.env.example` to `.env`. Never commit it.
 
-| Variable                                                              | Purpose                                                               |
-| --------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `PREFIX`                                                              | Command prefix, e.g. `-`                                              |
-| `MY_NUMBER`                                                           | Owner number (unlocks owner commands)                                 |
-| `MODERATORS`                                                          | Extra moderator numbers                                               |
-| `BOT_NUMBER`                                                          | Number the bot runs on                                                |
-| `MONGODB_KEY`                                                         | MongoDB connection string ([mongodb.com](https://www.mongodb.com/))   |
-| `GOOGLE_API_KEY`                                                      | Gemini key for Eva                                                    |
-| `GOOGLE_API_KEY_SEARCH`, `SEARCH_ENGINE_KEY`                          | Google Custom Search (`img`, `search`)                                |
-| `REMOVE_BG_KEY`                                                       | [remove.bg](https://www.remove.bg/api) (`removebg`)                   |
-| `GENIUS_ACCESS_SECRET`                                                | [Genius](https://docs.genius.com/) (`lyric`)                          |
-| `YTDLP_PATH`, `YTDLP_COOKIES`                                         | yt-dlp binary and optional cookies.txt for sign-in / age checks       |
-| `FFMPEG_PATH`                                                         | ffmpeg binary (blank = bundled)                                       |
-| `ADMIN_PASSWORD`, `SESSION_SECRET`                                    | Dashboard login and session signing                                   |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_ALLOWED_EMAILS`   | Optional Google OAuth login for the dashboard                         |
-| `USE_REDIS`, `REDIS_URL` _or_ `REDIS_HOST/PORT/USERNAME/PASSWORD/TLS` | Optional Redis caches (`rediss://` URLs enable TLS)                   |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`                              | Optional Telegram log notifications                                   |
-| `CORS_ORIGINS`                                                        | Extra allowed browser origins (comma-separated); usually empty        |
-| `ENABLE_EVAL`                                                         | `true` enables the owner-only `test` command. Leave off in production |
-| `PORT`, `HOST_URL`                                                    | HTTP port (default 8000) and public URL                               |
+| Variable                                                      | Purpose                                                           |
+| ------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `PREFIX`                                                      | Command prefix, e.g. `-`                                          |
+| `MY_NUMBER`                                                   | Owner number (unlocks owner commands)                             |
+| `MODERATORS`                                                  | Extra moderator numbers                                           |
+| `BOT_NUMBER`                                                  | Number the bot runs on                                            |
+| `MONGODB_KEY`                                                 | MongoDB connection string ([mongodb.com](https://www.mongodb.com/)) |
+| `GOOGLE_API_KEY`                                              | Gemini key for Eva                                                |
+| `GOOGLE_API_KEY_SEARCH`, `SEARCH_ENGINE_KEY`                  | Google Custom Search (`img`, `search`)                            |
+| `REMOVE_BG_KEY`                                               | [remove.bg](https://www.remove.bg/api) (`removebg`)               |
+| `GENIUS_ACCESS_SECRET`                                        | [Genius](https://docs.genius.com/) (`lyric`)                      |
+| `YTDLP_PATH`, `YTDLP_COOKIES`                                 | yt-dlp binary and optional cookies.txt for sign-in / age checks   |
+| `FFMPEG_PATH`                                                 | ffmpeg binary (blank = bundled)                                   |
+| `ADMIN_PASSWORD`, `SESSION_SECRET`                            | Dashboard login and session signing                               |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_ALLOWED_EMAILS` | Optional Google OAuth login for the dashboard               |
+| `USE_REDIS`, `REDIS_URL` _or_ `REDIS_HOST/PORT/USERNAME/PASSWORD/TLS` | Optional Redis caches (`rediss://` URLs enable TLS)       |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`                      | Optional Telegram log notifications                               |
+| `CORS_ORIGINS`                                                | Extra allowed browser origins (comma-separated); usually empty    |
+| `ENABLE_EVAL`                                                 | `true` enables the owner-only `test` command. Leave off in production |
+| `PORT`, `HOST_URL`                                            | HTTP port (default 8000) and public URL                           |
 
 ## Deploy with Docker
 
@@ -135,61 +135,61 @@ Send `help` (or `menu`) in chat for the live list, or `help <command>` for detai
 
 ### Public
 
-| Command                 | What it does                                           | Example                    |
-| ----------------------- | ------------------------------------------------------ | -------------------------- |
-| `alive` / `ping`        | Check the bot is online                                | `-alive`                   |
-| `help` / `menu`         | Show the menu or one command's details                 | `-help sticker`            |
-| `eva` / `gemini`        | Chat with the AI assistant                             | `-eva summarise today`     |
-| `sticker` / `s`         | Image or video to sticker (pack, author, crop options) | `-s pack MyPack author Me` |
-| `steal` / `stealn`      | Copy a sticker into your own pack                      | `-steal`                   |
-| `sets` / `stealText`    | Set your default pack and author for `steal`           | `-sets MyPack`             |
-| `attp`                  | Text to sticker                                        | `-attp hello`              |
-| `say` / `tts`           | Text to voice message (English or Hindi)               | `-say hin नमस्ते`            |
-| `tr` / `translate`      | Translate text                                         | `-tr hi good morning`      |
-| `calc`                  | Solve a math expression                                | `-calc 2*(3+4)`            |
-| `weather` / `w`         | Current weather for a city                             | `-weather Delhi`           |
-| `wiki`                  | Short Wikipedia summary                                | `-wiki Alan Turing`        |
-| `search` / `gs`         | Google search                                          | `-search bun runtime`      |
-| `remind` / `reminder`   | Reminders up to 1 week, optional repeat (IST)          | `-remind 2h call mom`      |
-| `rank` / `level` / `xp` | Your rank and XP in the group                          | `-rank @user`              |
-| `reddit`                | Download a Reddit post                                 | `-reddit <link>`           |
-| `idp` / `dp`            | Instagram profile picture                              | `-idp username`            |
-| `epicgames`             | Current free games on Epic                             | `-epicgames`               |
-| `delete` / `d`          | Delete a bot message (reply to it)                     | `-delete`                  |
-| `donate`, `dev`         | Support / developer info                               | `-donate`                  |
+| Command                  | What it does                                            | Example                      |
+| ------------------------ | ------------------------------------------------------- | ---------------------------- |
+| `alive` / `ping`         | Check the bot is online                                 | `-alive`                     |
+| `help` / `menu`          | Show the menu or one command's details                  | `-help sticker`              |
+| `eva` / `gemini`         | Chat with the AI assistant                              | `-eva summarise today`       |
+| `sticker` / `s`          | Image or video to sticker (pack, author, crop options)  | `-s pack MyPack author Me`   |
+| `steal` / `stealn`       | Copy a sticker into your own pack                       | `-steal`                     |
+| `sets` / `stealText`     | Set your default pack and author for `steal`            | `-sets MyPack`               |
+| `attp`                   | Text to sticker                                         | `-attp hello`                |
+| `say` / `tts`            | Text to voice message (English or Hindi)                | `-say hin नमस्ते`             |
+| `tr` / `translate`       | Translate text                                          | `-tr hi good morning`        |
+| `calc`                   | Solve a math expression                                 | `-calc 2*(3+4)`              |
+| `weather` / `w`          | Current weather for a city                              | `-weather Delhi`             |
+| `wiki`                   | Short Wikipedia summary                                 | `-wiki Alan Turing`          |
+| `search` / `gs`          | Google search                                           | `-search bun runtime`        |
+| `remind` / `reminder`    | Reminders up to 1 week, optional repeat (IST)           | `-remind 2h call mom`        |
+| `rank` / `level` / `xp`  | Your rank and XP in the group                           | `-rank @user`                |
+| `reddit`                 | Download a Reddit post                                  | `-reddit <link>`             |
+| `idp` / `dp`             | Instagram profile picture                               | `-idp username`              |
+| `epicgames`              | Current free games on Epic                              | `-epicgames`                 |
+| `delete` / `d`           | Delete a bot message (reply to it)                      | `-delete`                    |
+| `donate`, `dev`          | Support / developer info                                | `-donate`                    |
 
 ### Group members
 
-| Command                                                          | What it does                                              |
-| ---------------------------------------------------------------- | --------------------------------------------------------- |
-| `yt` / `ytv`, `yta`                                              | Download a YouTube video / its audio                      |
-| `song` / `play`                                                  | Download a song by name                                   |
-| `insta` / `i`, `twitter` / `x`                                   | Download Instagram / Twitter posts                        |
-| `lyric` / `l`                                                    | Song lyrics                                               |
-| `mp3` / `tomp3`                                                  | Video to MP3 (reply to the video)                         |
-| `image` / `toimg`, `togif`                                       | Sticker to image / GIF                                    |
-| `removebg` / `bg`                                                | Remove an image background                                |
-| `text` / `txt`                                                   | Add top/bottom text to an image                           |
-| `img`                                                            | Google Images search                                      |
-| `meme`, `joke`, `fact`, `advice`, `quote`, `proquote`, `qpoetry` | Fun content                                               |
-| `news`, `horo`, `ud`, `dict`, `gender`, `love`, `un`             | News, horoscope, dictionaries, name tools, Udemy freebies |
-| `rules`, `getwarn`                                               | Group rules / a member's warnings                         |
-| `mycount`, `totalg`                                              | Your message counts                                       |
+| Command                      | What it does                                   |
+| ---------------------------- | ---------------------------------------------- |
+| `yt` / `ytv`, `yta`          | Download a YouTube video / its audio           |
+| `song` / `play`              | Download a song by name                        |
+| `insta` / `i`, `twitter` / `x` | Download Instagram / Twitter posts           |
+| `lyric` / `l`                | Song lyrics                                    |
+| `mp3` / `tomp3`              | Video to MP3 (reply to the video)              |
+| `image` / `toimg`, `togif`   | Sticker to image / GIF                         |
+| `removebg` / `bg`            | Remove an image background                     |
+| `text` / `txt`               | Add top/bottom text to an image                |
+| `img`                        | Google Images search                           |
+| `meme`, `joke`, `fact`, `advice`, `quote`, `proquote`, `qpoetry` | Fun content   |
+| `news`, `horo`, `ud`, `dict`, `gender`, `love`, `un` | News, horoscope, dictionaries, name tools, Udemy freebies |
+| `rules`, `getwarn`           | Group rules / a member's warnings              |
+| `mycount`, `totalg`          | Your message counts                            |
 
 ### Group admins
 
-| Command                          | What it does                           |
-| -------------------------------- | -------------------------------------- |
-| `admin`                          | List admin commands                    |
-| `add`, `remove` / `kick`         | Add or remove a member                 |
-| `promote`, `demote`              | Grant or revoke admin                  |
-| `warn`, `unwarn`                 | Manage warnings                        |
-| `setname`, `link`, `chat on/off` | Group name, invite link, lock chat     |
-| `welcome`, `setrules`            | Welcome message and rules              |
-| `tagall`, `rn`                   | Mention everyone / one random member   |
-| `count`, `zero`                  | Member message statistics              |
-| `blockc`                         | Block or unblock commands in the group |
-| `ranknotif`                      | Toggle rank-up notifications           |
+| Command                    | What it does                                      |
+| -------------------------- | ------------------------------------------------- |
+| `admin`                    | List admin commands                               |
+| `add`, `remove` / `kick`   | Add or remove a member                            |
+| `promote`, `demote`        | Grant or revoke admin                             |
+| `warn`, `unwarn`           | Manage warnings                                   |
+| `setname`, `link`, `chat on/off` | Group name, invite link, lock chat          |
+| `welcome`, `setrules`      | Welcome message and rules                         |
+| `tagall`, `rn`             | Mention everyone / one random member              |
+| `count`, `zero`            | Member message statistics                         |
+| `blockc`                   | Block or unblock commands in the group            |
+| `ranknotif`                | Toggle rank-up notifications                      |
 
 ### Owner
 
@@ -199,24 +199,24 @@ Send `help` (or `menu`) in chat for the live list, or `help <command>` for detai
 
 Run with `bun scripts/<name>.js` (they use the same `.env`).
 
-| Script              | What it does                                                   |
-| ------------------- | -------------------------------------------------------------- |
-| `backupDb.js`       | Export the bot's MongoDB collections to a local `backups/` dir |
-| `viewAuthStats.js`  | Show stats about the stored WhatsApp auth state                |
-| `clearAuthState.js` | Wipe the stored session to force a fresh QR pairing            |
-| `migrateLIDs.js`    | Migrate member records to WhatsApp's LID addressing            |
+| Script            | What it does                                                   |
+| ----------------- | -------------------------------------------------------------- |
+| `backupDb.js`     | Export the bot's MongoDB collections to a local `backups/` dir |
+| `viewAuthStats.js`| Show stats about the stored WhatsApp auth state                |
+| `clearAuthState.js` | Wipe the stored session to force a fresh QR pairing          |
+| `migrateLIDs.js`  | Migrate member records to WhatsApp's LID addressing            |
 
 ## Troubleshooting
 
-| Symptom                                            | Fix                                                                                              |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| YouTube: "Sign in to confirm" / format unavailable | Update yt-dlp (`./build.sh ytdlp`) and set `YTDLP_COOKIES` to a logged-in `cookies.txt`          |
-| Messages to a group fail with `not-acceptable`     | Stale group metadata. Send `-clearcache` (owner) and retry                                       |
-| Redis connection errors                            | Check `REDIS_URL` / host settings, or set `USE_REDIS=false`. The bot falls back to memory caches |
-| QR page never pairs / stuck session                | `bun scripts/clearAuthState.js`, restart, scan again                                             |
-| Commands ignored for you                           | Check `PREFIX`, and that `MY_NUMBER` / `MODERATORS` include the country code                     |
-| Stickers or audio conversion fail                  | Make sure ffmpeg is installed or set `FFMPEG_PATH`                                               |
-| Dashboard login rejected                           | Verify `ADMIN_PASSWORD`; for Google login the email must be in `GOOGLE_ALLOWED_EMAILS`           |
+| Symptom                                           | Fix                                                                                          |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| YouTube: "Sign in to confirm" / format unavailable | Update yt-dlp (`./build.sh ytdlp`) and set `YTDLP_COOKIES` to a logged-in `cookies.txt`      |
+| Messages to a group fail with `not-acceptable`    | Stale group metadata. Send `-clearcache` (owner) and retry                                   |
+| Redis connection errors                           | Check `REDIS_URL` / host settings, or set `USE_REDIS=false`. The bot falls back to memory caches |
+| QR page never pairs / stuck session               | `bun scripts/clearAuthState.js`, restart, scan again                                         |
+| Commands ignored for you                          | Check `PREFIX`, and that `MY_NUMBER` / `MODERATORS` include the country code                 |
+| Stickers or audio conversion fail                 | Make sure ffmpeg is installed or set `FFMPEG_PATH`                                           |
+| Dashboard login rejected                          | Verify `ADMIN_PASSWORD`; for Google login the email must be in `GOOGLE_ALLOWED_EMAILS`       |
 
 ## Security notes
 

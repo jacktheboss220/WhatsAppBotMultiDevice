@@ -33,9 +33,10 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
   }
 
   const rank = getRank(count);
-  const name = data.username || targetJid.split("@")[0];
+  const name = data.nickname || data.username || targetJid.split("@")[0];
   const text =
     `📊 *${name}*\n` +
+    (data.bio ? `_${data.bio}_\n` : "") +
     `━━━━━━━━━━━━━━━━\n` +
     `${rank.emoji} *${rank.name}*\n` +
     `💬 *Messages:* ${count.toLocaleString()}` +

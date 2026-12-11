@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { getLogs } from '../lib/api.js';
 import { useWsEvent } from '../hooks/useWsEvent.js';
-import { Btn, Chip, Chips, Empty, Loading, PageHeader } from '../components/ui.jsx';
+import { Btn, Chip, Chips, Empty, Loading, PageHeader, SearchInput } from '../components/ui.jsx';
 
 const LEVELS = ['all', 'info', 'warn', 'error', 'telegram'];
 
@@ -21,6 +21,9 @@ export default function Logs() {
   const [level, setLevel] = useState('all');
   const [loading, setLoading] = useState(true);
   const [autoScroll, setAutoScroll] = useState(true);
+  const [mode, setMode] = useState('live');
+  const [q, setQ] = useState('');
+  const [history, setHistory] = useState([]);
   const bottomRef = useRef(null);
 
   useEffect(() => {
@@ -48,11 +51,46 @@ export default function Logs() {
     }
   }, [logs, autoScroll]);
 
-  const filtered = level === 'all' ? logs : logs.filter((e) => e.level === level);
+  // History = warn/error lines saved in Mongo (survive restarts); search runs server-side there.
+  useEffect(() => {
+    if (mode !== 'history') return;
+    const t = setTimeout(
+      () =>
+        getLogs({ history: 1, limit: 500, level, q })
+          .then((d) => setHistory((d.logs || []).reverse()))
+          .catch(() => setHistory([])),
+      300,
+    );
+    return () => clearTimeout(t);
+  }, [mode, level, q]);
+
+  const needle = q.toLowerCase();
+  const filtered =
+    mode === 'history'
+      ? history
+      : logs.filter(
+          (e) =>
+            (level === 'all' || e.level === level) && (!needle || e.msg.toLowerCase().includes(needle)),
+        );
+
+  const download = () => {
+    const text = filtered
+      .map((e) => `${new Date(e.ts).toISOString()} ${e.level.toUpperCase()} ${e.msg}`)
+      .join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+    a.download = `eva-logs-${Date.now()}.txt`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
 
   return (
     <div>
-      <PageHeader title='Logs' sub={`Live bot output — ${logs.length} entries buffered`}>
+      <PageHeader title='Logs' sub={
+          mode === 'live'
+            ? `Live bot output — ${logs.length} entries buffered`
+            : `Saved warnings and errors — ${history.length} shown`
+        }>
         <label className='flex items-center gap-[7px] text-[0.8rem] text-soft cursor-pointer'>
           <input
             type='checkbox'
@@ -62,12 +100,25 @@ export default function Logs() {
           />
           Auto-scroll
         </label>
-        <Btn variant='sm' onClick={() => setLogs([])}>
-          Clear
+        <SearchInput placeholder='Search logs…' value={q} onChange={(e) => setQ(e.target.value)} />
+        <Btn variant='sm' onClick={download}>
+          Download
         </Btn>
+        {mode === 'live' && (
+          <Btn variant='sm' onClick={() => setLogs([])}>
+            Clear
+          </Btn>
+        )}
       </PageHeader>
 
       <Chips>
+        <Chip active={mode === 'live'} onClick={() => setMode('live')}>
+          Live
+        </Chip>
+        <Chip active={mode === 'history'} onClick={() => setMode('history')}>
+          History (errors &amp; warnings)
+        </Chip>
+        <span className='w-px bg-line mx-1' />
         {LEVELS.map((l) => (
           <Chip key={l} active={level === l} onClick={() => setLevel(l)}>
             {l === 'telegram' ? 'Telegram' : l.charAt(0).toUpperCase() + l.slice(1)}
@@ -96,7 +147,14 @@ export default function Logs() {
                 >
                   {m.label}
                 </span>
-                <span className='text-soft break-all leading-relaxed'>{entry.msg}</span>
+                {entry.tag && (
+                  <span className='shrink-0 px-1.5 py-px rounded bg-s2 text-muted text-[0.65rem] whitespace-nowrap'>
+                    {entry.tag}
+                  </span>
+                )}
+                <span className='text-soft break-all whitespace-pre-wrap leading-relaxed'>
+                  {entry.msg}
+                </span>
               </div>
             );
           })

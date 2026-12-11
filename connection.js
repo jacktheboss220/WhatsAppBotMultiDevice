@@ -61,7 +61,7 @@ const startSock = async (reason = "initial") => {
     const sock = await socket();
     socketCreated = !!sock;
     if (sock) {
-      setSock(sock); // Update live reference for BullMQ worker
+      setSock(sock, cache); // Update live reference for BullMQ worker
       // Notify index.js FIRST so it can attach its listener before events() runs
       if (_onNewSock) _onNewSock(sock);
 

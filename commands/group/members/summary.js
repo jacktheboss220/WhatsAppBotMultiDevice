@@ -1,5 +1,5 @@
 import { getChatMessages, formatChatLines } from "../../../utils/chatLogger.js";
-import { askHeavy } from "../../../utils/chat.js";
+import { askHeavy, toWhatsApp } from "../../../utils/chat.js";
 
 const MAX_HOURS = 7 * 24; // ChatLogs expire after 7 days
 const DEFAULT_HOURS = 24;
@@ -16,7 +16,7 @@ If the user gives a focus, centre the summary on it.
 Reply in the language the group uses (Hinglish if they write Hinglish).
 
 Strict formatting rules:
-- Use *bold* for headings and key emphasis.
+- Use *bold* (single asterisks, never double) for headings and key emphasis.
 - Use hyphens (-) for bullets.
 - NEVER use markdown headers (###), backticks or code blocks.
 - Maximum 350 words. Keep it clean for mobile screens.`;
@@ -80,7 +80,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
       { maxTokens: 700, timeoutMs: 25_000 }, // ~15k-token prompt: allow longer than the default
     );
     return reply(
-      `📝 *Summary — last ${label(hours)}* _(${kept.length} messages${trimmed ? `, older ones left out` : ""})_\n\n${summary}`,
+      `📝 *Summary — last ${label(hours)}* _(${kept.length} messages${trimmed ? `, older ones left out` : ""})_\n\n${toWhatsApp(summary)}`,
     );
   } catch (err) {
     lastRun.delete(from); // a failed run shouldn't lock the group out

@@ -6,8 +6,34 @@
 	<title>Eva Bot</title>
 	<link rel="icon" type="image/png" href="/favicon.png" />
 	<script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js"></script>
+	<script>
+		try {
+			var t = localStorage.getItem('eva-theme');
+			if (t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches)
+				document.documentElement.classList.add('dark');
+		} catch (e) {}
+	</script>
 	<style>
 		:root {
+			--bg:         #f4f6fa;
+			--card:       #ffffff;
+			--surface:    #f1f5f9;
+			--surface-hi: #e2e8f0;
+			--border:     rgba(15,23,42,0.09);
+			--border-hi:  rgba(15,23,42,0.16);
+			--accent:     #0284c7;
+			--accent-dim: rgba(2,132,199,0.1);
+			--accent-bdr: rgba(2,132,199,0.35);
+			--success:    #059669;
+			--success-dim:rgba(5,150,105,0.1);
+			--success-bdr:rgba(5,150,105,0.3);
+			--danger:     #dc2626;
+			--text:       #0f172a;
+			--soft:       #475569;
+			--muted:      #64748b;
+			color-scheme: light;
+		}
+		html.dark {
 			--bg:         #080c14;
 			--card:       #0d1420;
 			--surface:    #121c2c;
@@ -24,6 +50,7 @@
 			--text:       #f1f5f9;
 			--soft:       #94a3b8;
 			--muted:      #4a5d72;
+			color-scheme: dark;
 		}
 		*,*::before,*::after { box-sizing:border-box; margin:0; padding:0; }
 		::-webkit-scrollbar { width:4px; }
@@ -243,9 +270,17 @@
 			transition:border-color .15s, color .15s;
 		}
 		.admin-link:hover { border-color:var(--accent-bdr); color:var(--accent); }
+		.theme-btn {
+			position:fixed; top:14px; right:14px; width:36px; height:36px;
+			border-radius:10px; border:1px solid var(--border); background:var(--card);
+			color:var(--soft); font-size:1rem; cursor:pointer; transition:all .15s;
+		}
+		.theme-btn:hover { color:var(--text); border-color:var(--border-hi); }
+		body { background-image:radial-gradient(ellipse at top, var(--accent-dim), transparent 60%); background-attachment:fixed; }
 	</style>
 </head>
 <body>
+<button class="theme-btn" id="themeBtn" aria-label="Toggle theme" onclick="toggleTheme()"></button>
 <div class="card">
 
 	<!-- Brand -->
@@ -464,6 +499,18 @@ function copyCode(el, code) {
 document.getElementById('phoneInput').addEventListener('keydown', e => {
 	if (e.key === 'Enter') requestCode()
 })
+</script>
+<script>
+	function paintThemeBtn() {
+		document.getElementById('themeBtn').textContent =
+			document.documentElement.classList.contains('dark') ? '☀️' : '🌙';
+	}
+	function toggleTheme() {
+		var dark = document.documentElement.classList.toggle('dark');
+		try { localStorage.setItem('eva-theme', dark ? 'dark' : 'light'); } catch (e) {}
+		paintThemeBtn();
+	}
+	paintThemeBtn();
 </script>
 </body>
 </html>

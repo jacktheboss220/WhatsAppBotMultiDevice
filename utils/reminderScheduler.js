@@ -1,6 +1,7 @@
-import { getDueReminders, claimReminder, requeueReminder } from "../db/reminders.js";
+import { getDueReminders, claimReminder, requeueReminder, decideReminder } from "../db/reminders.js";
 import { getMemberData } from "../db/members.js";
-import { getSock } from "../core/socketRef.js";
+import { getSock, getCache } from "../core/socketRef.js";
+import getCommand from "../core/messages.js";
 
 const MAX_ATTEMPTS = 3;
 
@@ -14,6 +15,19 @@ const formatIST = (date) =>
     minute: "2-digit",
     hour12: true,
   }).format(date);
+
+const DECISION_TEXT = {
+  approved: (r) => `✅ The owner approved your scheduled command *${r.command}*. It runs at ${formatIST(r.remindAt)} IST.`,
+  rejected: (r) => `❌ The owner rejected your scheduled command *${r.command}*. It will not run.`,
+  expired: (r) => `⌛ Your scheduled command *${r.command}* was not approved by the owner before it was due, so it was skipped.`,
+};
+
+// Tell the sender, in the chat where they set it, what the owner decided.
+export const notifyReminderDecision = (sock, r, approval) =>
+  sock.sendMessage(r.from, {
+    text: DECISION_TEXT[approval](r),
+    mentions: r.from !== r.jid ? [r.jid] : undefined,
+  });
 
 let running = false; // a slow run must not overlap the next 60 s tick
 
@@ -34,6 +48,14 @@ export const checkReminders = async () => {
 
     for (const reminder of due) {
       try {
+        // a command nobody approved by its due time is dropped, and the sender is told once
+        if (reminder.command && reminder.approval !== "approved") {
+          if (await decideReminder(reminder._id, "expired")) {
+            await notifyReminderDecision(sock, reminder, "expired").catch(() => {});
+          }
+          continue;
+        }
+
         // claim first: if this returns false another run already took it
         if (!(await claimReminder(reminder))) continue;
 
@@ -41,8 +63,34 @@ export const checkReminders = async () => {
         const sender = await getMemberData(reminder.jid);
         if (sender?.isBlock) continue;
 
+        // command reminder: run it through the normal pipeline as if the owner typed it, so role,
+        // block and disabled-command checks still apply and replies go where it was set
+        if (reminder.command) {
+          const isGroup = reminder.from !== reminder.jid;
+          await getCommand(
+            sock,
+            {
+              key: {
+                remoteJid: reminder.from,
+                participant: isGroup ? reminder.jid : undefined,
+                fromMe: false,
+                id: `REMIND${Date.now().toString(16).toUpperCase()}`,
+              },
+              message: { conversation: reminder.command },
+              pushName: sender?.username,
+              messageTimestamp: Math.floor(Date.now() / 1000),
+              synthetic: true,
+            },
+            getCache(),
+          );
+          continue;
+        }
+
         const isGroup = reminder.from !== reminder.jid;
-        const text = `⏰ *Reminder!*\n\n📝 ${reminder.text}\n\n_Set for ${formatIST(reminder.remindAt)} IST_`;
+        // raw = scheduled from the dashboard: send the text exactly as written
+        const text = reminder.raw
+          ? reminder.text
+          : `⏰ *Reminder!*\n\n📝 ${reminder.text}\n\n_Set for ${formatIST(reminder.remindAt)} IST_`;
 
         try {
           if (isGroup) {

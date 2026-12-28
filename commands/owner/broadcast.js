@@ -1,7 +1,8 @@
 import { delay } from "baileys";
+import { confirmFirst } from "../../utils/actions.js";
 
 const handler = async (sock, msg, from, args, msgInfoObj) => {
-  const { sendMessageWTyping } = msgInfoObj;
+  const { sendMessageWTyping, senderJid, useButtons } = msgInfoObj;
 
   if (!args[0])
     return sendMessageWTyping(
@@ -10,6 +11,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
       { quoted: msg },
     );
 
+  const send = async () => {
   const groups = await sock.groupFetchAllParticipating();
   const res = Object.keys(groups);
 
@@ -30,6 +32,17 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
     { text: `✅ Broadcast sent to *${sent}*/${res.length} groups.` },
     { quoted: msg },
   );
+  };
+
+  return confirmFirst({
+    useButtons,
+    sendMessageWTyping,
+    from,
+    msg,
+    senderJid,
+    text: `⚠️ Send this to *every* group?\n\n${args.join(" ").slice(0, 300)}`,
+    run: send,
+  });
 };
 
 export default () => ({

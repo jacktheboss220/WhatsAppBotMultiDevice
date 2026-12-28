@@ -2,6 +2,7 @@ import mdClient from "../../db/client.js";
 import { getMemberData } from "../../db/members.js";
 import { isRedisEnabled } from "../../cache/redisCache.js";
 import getRedisClient from "../../cache/redisClient.js";
+import { buttonReply } from "../../utils/buttons.js";
 
 async function checkMongo() {
   try {
@@ -23,7 +24,7 @@ async function checkRedis() {
 }
 
 const handler = async (sock, msg, from, args, msgInfoObj) => {
-  const { sendMessageWTyping, startTime, updateName, senderJid } = msgInfoObj;
+  const { sendMessageWTyping, startTime, updateName, senderJid, useButtons } = msgInfoObj;
 
   const uptime = process.uptime();
   const hours = Math.floor(uptime / 3600);
@@ -58,12 +59,18 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
     `${st(redisResult)} *Redis*${redisResult === null ? " _(disabled)_" : ""}\n\n` +
     `*🛠️ Node.js:* ${process.version}`;
 
-  return sendMessageWTyping(from, { text: response }, { quoted: msg });
+  // `alive btn` forces buttons (DMs and groups with the switch off), for testing on a phone.
+  const actions = [
+    { label: "📖 Help", cmd: "help" },
+    { label: "🔄 Ping", cmd: "ping" },
+    { label: "🏆 Rank", cmd: "rank" },
+  ];
+  return sendMessageWTyping(from, buttonReply(response, actions, useButtons || args[0] === "btn"), { quoted: msg });
 };
 
 export default () => ({
   cmd: ["a", "alive", "ping"],
-  desc: "Check that the bot is online.",
-  usage: "alive | ping | a",
+  desc: "Check that the bot is online. `btn` adds tap buttons to test them on a phone.",
+  usage: "alive | ping | a [btn]",
   handler,
 });

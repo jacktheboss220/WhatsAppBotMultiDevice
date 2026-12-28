@@ -7,6 +7,7 @@ const SEARCH_ENGINE_KEY = process.env.SEARCH_ENGINE_KEY || "";
 import axios from "axios";
 import { getGroupData } from "../../../db/groupData.js";
 import { fetchImageBuffer } from "../../../utils/safeFetch.js";
+import { buttonReply } from "../../../utils/buttons.js";
 
 const baseURL = "https://www.googleapis.com/customsearch/v1";
 const googleapis = `?key=${GOOGLE_API_KEY_SEARCH}`;
@@ -15,12 +16,12 @@ const searchType = "&searchType=image";
 const defQuery = "&q=";
 
 const handler = async (sock, msg, from, args, msgInfoObj) => {
-  const { sendMessageWTyping, evv, extendedMessageOriginal } = msgInfoObj;
+  const { sendMessageWTyping, evv, extendedMessageOriginal, useButtons } = msgInfoObj;
 
   if (!GOOGLE_API_KEY_SEARCH || !SEARCH_ENGINE_KEY)
     return sendMessageWTyping(
       from,
-      { text: "```Google API Key or Search Engine Key is Missing```" },
+      { text: "❌ Google API key or search engine key is missing." },
       { quoted: msg },
     );
 
@@ -29,13 +30,13 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
   if (!data?.isImgOn) {
     return sendMessageWTyping(
       from,
-      { text: "```By Default Search Image is Disable in this group.```" },
+      { text: "❌ Image search is off in this group. An admin can turn it on." },
       { quoted: msg },
     );
   }
 
   if (args[0]?.startsWith("@") && extendedMessageOriginal) {
-    return sendMessageWTyping(from, { text: "```Enter Word to Search```" }, { quoted: msg });
+    return msgInfoObj.fail("Nothing to search for.");
   }
 
   // Never log this URL (it contains the API key, and logs are streamed to the dashboard);
@@ -45,18 +46,18 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
   await axios(urlToSearch, { timeout: 8000 })
     .then(async (res) => {
       const links = res?.data?.items?.map((ele) => ele.link);
-      sendImage(links, from, msg, { args, sendMessageWTyping });
+      sendImage(links, from, msg, { args, sendMessageWTyping, evv, useButtons });
     })
     .catch(() => {
-      sendMessageWTyping(from, { text: "Error while fetching data" }, { quoted: msg });
+      msgInfoObj.fail("Image search failed. Try again.");
     });
 };
 
 const MAX_TRIES = 3;
 
-const sendImage = async (links, from, msg, { args, sendMessageWTyping }) => {
+const sendImage = async (links, from, msg, { args, sendMessageWTyping, evv, useButtons }) => {
   if (!links?.length) {
-    return sendMessageWTyping(from, { text: "No image found" }, { quoted: msg });
+    return msgInfoObj.fail("No image found for that search.");
   }
   let random = 0;
   if (args[0] == "1") {
@@ -85,12 +86,18 @@ const sendImage = async (links, from, msg, { args, sendMessageWTyping }) => {
       { quoted: msg },
     );
   }
-  await sendMessageWTyping(from, { image }, { quoted: msg });
+  const reply = useButtons
+    ? buttonReply(`🔎 ${evv}`, [{ label: "🔄 Another", cmd: `img ${evv}` }], true, { image })
+    : { image };
+  await sendMessageWTyping(from, reply, { quoted: msg });
 };
 
 export default () => ({
   cmd: ["img"],
   desc: "Search Google Images. Add a number to get that many results.",
   usage: "img <search word> | <number> (optional) <search word>",
+  example: "img A Bigga | img cat | img 3 dog",
+  needsArgs: true,
+  quoted: "text",
   handler,
 });

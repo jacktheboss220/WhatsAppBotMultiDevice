@@ -6,6 +6,9 @@ class MessageQueue {
     this.groupMessageDelay = 100; // Reduced delay for group messages (ms)
     this.maxConcurrent = 10; // Increased for better throughput (was 3)
     this.activeSends = 0;
+    // Groups whose sender key is already handed out, and the in-flight keying send per group.
+    this.keyed = new Set();
+    this.keying = new Map();
     this.batchSize = 5; // Process messages in batches
     this.groupBatchDelay = 200; // Delay between batches for groups
 
@@ -98,11 +101,27 @@ class MessageQueue {
       // messages in this chat. Concurrency is still capped by maxConcurrent/activeSends.
       // ponytail: no per-chat ordering guarantee now; add a per-chat chain if order ever matters.
       batch.forEach(async (message) => {
+        // The first send to a group hands the sender key to every device (slow in a big group, and parallel
+        // first sends each redo it), so later sends in that group wait for it. Other chats never wait.
+        // Membership changes call rearm(), so the next send keys the new devices alone first.
+        let finishKeying;
+        let ok = false;
+        if (isGroup && !this.keyed.has(chatId)) {
+          const first = this.keying.get(chatId);
+          if (first) await first;
+          else this.keying.set(chatId, new Promise((resolve) => (finishKeying = resolve)));
+        }
         try {
           await message.sendFunction();
+          ok = true;
         } catch (err) {
           console.error(`Queue send error for ${chatId}:`, err.message);
         } finally {
+          if (finishKeying) {
+            if (ok) this.keyed.add(chatId);
+            this.keying.delete(chatId);
+            finishKeying();
+          }
           this.activeSends--;
         }
       });
@@ -115,6 +134,11 @@ class MessageQueue {
     }
 
     this.processing.set(chatId, false);
+  }
+
+  /** Group membership changed: the next send must hand out the sender key again before others run. */
+  rearm(chatId) {
+    this.keyed.delete(chatId);
   }
 
   /**

@@ -146,5 +146,6 @@ export default () => ({
   cmd: ["love", "couple"],
   desc: "Get a love score for two names or tagged people.",
   usage: "love name1 name2 | love name | love @user1 @user2 | reply",
+  example: "love Me Her | love @user1 @user2 ",
   handler,
 });

@@ -26,7 +26,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
     await sendMessageWTyping(from, unpin ? { pin: key, type: 2 } : { pin: key, type: 1, time });
   } catch (err) {
     console.error("Error pinning message:", err);
-    reply(`❌ ${err.toString()}`);
+    reply(`❌ Couldn't ${command} that message. Try again.`);
   }
 };
 

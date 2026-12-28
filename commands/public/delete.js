@@ -55,11 +55,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
     await sendMessageWTyping(from, { delete: options });
   } catch (err) {
     console.error("Error deleting message:", err);
-    sendMessageWTyping(
-      from,
-      { text: `❌ Error deleting message: ${err.toString()}` },
-      { quoted: msg },
-    );
+    msgInfoObj.fail("Couldn't delete that message.");
   }
 };
 

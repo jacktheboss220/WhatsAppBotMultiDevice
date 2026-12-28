@@ -57,8 +57,10 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
       const start = i * part;
       const seconds = Math.min(part, duration - start);
       if (seconds < 1) break; // sub-second tail is not worth a sticker
-      webp = await toWebp(input, seconds, crop, start);
-      await toOpus(input, ogg, seconds, false, start);
+      [webp] = await Promise.all([
+        toWebp(input, seconds, crop, start),
+        toOpus(input, ogg, seconds, false, start),
+      ]);
       await sendAudioSticker(sock, from, {
         webp: await addExifNodeWebpmux(await readFile(webp), "eva", `part ${i + 1}/${total}`),
         ogg: await readFile(ogg),

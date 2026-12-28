@@ -14,50 +14,32 @@
 		} catch (e) {}
 	</script>
 	<style>
+		@font-face { font-family:"Urbanist"; src:url(/fonts/urbanist-latin-wght-normal.woff2) format("woff2"); font-weight:400 900; font-display:swap; }
 		:root {
-			--bg:         #f4f6fa;
-			--card:       #ffffff;
-			--surface:    #f1f5f9;
-			--surface-hi: #e2e8f0;
-			--border:     rgba(15,23,42,0.09);
-			--border-hi:  rgba(15,23,42,0.16);
-			--accent:     #0284c7;
-			--accent-dim: rgba(2,132,199,0.1);
-			--accent-bdr: rgba(2,132,199,0.35);
-			--success:    #059669;
-			--success-dim:rgba(5,150,105,0.1);
-			--success-bdr:rgba(5,150,105,0.3);
-			--danger:     #dc2626;
-			--text:       #0f172a;
-			--soft:       #475569;
-			--muted:      #64748b;
-			color-scheme: light;
+			--bg:#f3f5f9; --card:#ffffff; --surface:#e9edf4; --surface-hi:#dbe1ec;
+			--border:#dde2ec; --border-hi:#c3ccdb;
+			--accent:#00798a; --accent-fg:#ffffff; --accent-dim:rgba(0,121,138,.12); --accent-bdr:rgba(0,121,138,.4);
+			--success:#047857; --success-dim:rgba(4,120,87,.1); --success-bdr:rgba(4,120,87,.3);
+			--danger:#d12f2f; --text:#1a2130; --soft:#3b4456; --muted:#586277;
+			--shadow:0 1px 2px rgb(0 0 0/.05);
+			color-scheme:light;
 		}
 		html.dark {
-			--bg:         #080c14;
-			--card:       #0d1420;
-			--surface:    #121c2c;
-			--surface-hi: #182336;
-			--border:     rgba(255,255,255,0.07);
-			--border-hi:  rgba(255,255,255,0.13);
-			--accent:     #3b82f6;
-			--accent-dim: rgba(59,130,246,0.1);
-			--accent-bdr: rgba(59,130,246,0.35);
-			--success:    #10b981;
-			--success-dim:rgba(16,185,129,0.1);
-			--success-bdr:rgba(16,185,129,0.3);
-			--danger:     #ef4444;
-			--text:       #f1f5f9;
-			--soft:       #94a3b8;
-			--muted:      #4a5d72;
-			color-scheme: dark;
+			--bg:#0a0d12; --card:#12161f; --surface:#191f2c; --surface-hi:#232b3b;
+			--border:#1f2633; --border-hi:#313b4f;
+			--accent:#00e5ff; --accent-fg:#0a0d12; --accent-dim:rgba(0,229,255,.14); --accent-bdr:rgba(0,229,255,.4);
+			--success:#10b981; --success-dim:rgba(16,185,129,.1); --success-bdr:rgba(16,185,129,.3);
+			--danger:#ef4444; --text:#e6eaf2; --soft:#c2c9d8; --muted:#8b95a8;
+			--shadow:none;
+			color-scheme:dark;
 		}
 		*,*::before,*::after { box-sizing:border-box; margin:0; padding:0; }
 		::-webkit-scrollbar { width:4px; }
 		::-webkit-scrollbar-thumb { background:var(--surface-hi); border-radius:4px; }
 
 		body {
-			font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+			font-family:"Urbanist",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+			-webkit-font-smoothing:antialiased;
 			background:var(--bg);
 			color:var(--text);
 			min-height:100vh;
@@ -72,11 +54,14 @@
 		.card {
 			background:var(--card);
 			border:1px solid var(--border);
-			border-radius:18px;
-			padding:26px;
+			border-radius:16px;
+			box-shadow:var(--shadow);
+			padding:28px;
 			width:100%;
 			max-width:440px;
+			position:relative;
 		}
+
 
 		/* ── Brand ────────────────────────────────────────────── */
 		.brand {
@@ -84,9 +69,9 @@
 			padding-bottom:18px; margin-bottom:16px;
 			border-bottom:1px solid var(--border);
 		}
-		.logo { width:44px; height:44px; border-radius:11px; object-fit:cover; border:1px solid var(--border); flex-shrink:0; }
-		.brand h1 { font-size:1rem; font-weight:700; }
-		.brand p  { font-size:0.72rem; color:var(--muted); margin-top:3px; }
+		.logo { width:48px; height:48px; border-radius:50%; object-fit:cover; border:1px solid var(--border); flex-shrink:0; }
+		.brand h1 { font-size:1.35rem; font-weight:650; letter-spacing:-.01em; }
+		.brand p  { font-size:0.8rem; color:var(--muted); margin-top:3px; }
 
 		/* ── Status rows ──────────────────────────────────────── */
 		.status-row {
@@ -113,8 +98,7 @@
 		#loginSection { display:block; }
 
 		.login-heading {
-			font-size:0.7rem; font-weight:700; color:var(--muted);
-			text-transform:uppercase; letter-spacing:.08em;
+			font-size:0.95rem; font-weight:600; color:var(--text);
 			margin-bottom:12px;
 		}
 
@@ -122,11 +106,11 @@
 		.method-bar {
 			display:grid; grid-template-columns:1fr 1fr; gap:6px;
 			background:var(--surface); border:1px solid var(--border);
-			border-radius:10px; padding:4px; margin-bottom:16px;
+			border-radius:12px; padding:4px; margin-bottom:16px;
 		}
 		.method-btn {
 			padding:9px 8px;
-			border:none; border-radius:7px;
+			border:none; border-radius:10px;
 			background:transparent; color:var(--soft);
 			font-size:0.81rem; font-weight:600;
 			cursor:pointer; transition:all .15s;
@@ -136,7 +120,7 @@
 		.method-btn:hover:not(.active) { color:var(--text); }
 		.method-btn.active {
 			background:var(--surface-hi); color:var(--text);
-			box-shadow:0 1px 4px rgba(0,0,0,.3);
+			box-shadow:0 1px 3px rgba(0,0,0,.18);
 		}
 
 		/* ── QR panel ─────────────────────────────────────────── */
@@ -145,7 +129,7 @@
 
 		.qr-frame {
 			background:var(--surface); border:1px solid var(--border);
-			border-radius:14px; padding:18px; text-align:center; width:100%;
+			border-radius:12px; padding:20px; text-align:center; width:100%;
 		}
 		/* placeholder while waiting for QR */
 		.qr-placeholder {
@@ -191,24 +175,23 @@
 		.pair-panel.show { display:flex; }
 
 		.field-label {
-			font-size:0.7rem; font-weight:700; color:var(--soft);
-			text-transform:uppercase; letter-spacing:.07em;
+			font-size:0.85rem; font-weight:500; color:var(--soft);
 			display:block; margin-bottom:6px;
 		}
 		.phone-row { display:flex; gap:8px; }
 		.phone-input {
 			flex:1; padding:10px 14px;
 			background:var(--surface); border:1px solid var(--border);
-			border-radius:10px; color:var(--text);
-			font-size:0.88rem; font-family:'JetBrains Mono',ui-monospace,monospace;
+			border-radius:12px; color:var(--text);
+			font-size:0.92rem; font-family:'JetBrains Mono',ui-monospace,monospace;
 			outline:none; transition:border-color .15s;
 		}
-		.phone-input:focus   { border-color:var(--accent-bdr); }
+		.phone-input:focus   { border-color:var(--accent); box-shadow:0 0 0 4px var(--accent-dim); }
 		.phone-input::placeholder { color:var(--muted); }
 
 		.get-btn {
-			padding:10px 16px; border:none; border-radius:10px;
-			background:var(--accent); color:#fff;
+			padding:10px 18px; border:none; border-radius:99px;
+			background:var(--accent); color:var(--accent-fg);
 			font-size:0.82rem; font-weight:700; cursor:pointer;
 			transition:opacity .15s; white-space:nowrap;
 			display:flex; align-items:center; gap:6px; flex-shrink:0;
@@ -227,11 +210,10 @@
 		/* Pairing code result box */
 		.code-box {
 			background:var(--accent-dim); border:1px solid var(--accent-bdr);
-			border-radius:12px; padding:16px 18px; text-align:center;
+			border-radius:12px; padding:18px; text-align:center;
 		}
 		.code-label {
-			font-size:0.65rem; font-weight:700; color:var(--accent);
-			text-transform:uppercase; letter-spacing:.1em; margin-bottom:6px;
+			font-size:0.8rem; font-weight:600; color:var(--accent); margin-bottom:6px;
 		}
 		.code-value {
 			font-size:2rem; font-weight:800; letter-spacing:.22em;
@@ -244,9 +226,9 @@
 
 		/* Error box */
 		.err-box {
-			background:rgba(239,68,68,.1); border:1px solid rgba(239,68,68,.25);
-			color:#fca5a5; padding:10px 14px;
-			border-radius:8px; font-size:0.78rem;
+			background:color-mix(in srgb,var(--danger) 12%,transparent); border:1px solid color-mix(in srgb,var(--danger) 30%,transparent);
+			color:var(--danger); padding:10px 14px;
+			border-radius:12px; font-size:0.78rem;
 		}
 
 		/* ── Connected box ────────────────────────────────────── */
@@ -263,20 +245,19 @@
 		/* ── Admin link ───────────────────────────────────────── */
 		.admin-link {
 			display:flex; align-items:center; justify-content:center; gap:6px;
-			margin-top:16px; padding:10px;
+			width:100%; max-width:440px; margin-top:16px; padding:10px;
 			background:var(--surface); border:1px solid var(--border);
-			border-radius:10px; color:var(--soft);
-			font-size:0.8rem; font-weight:500; text-decoration:none;
+			border-radius:99px; color:var(--soft);
+			font-size:0.85rem; font-weight:500; text-decoration:none;
 			transition:border-color .15s, color .15s;
 		}
 		.admin-link:hover { border-color:var(--accent-bdr); color:var(--accent); }
 		.theme-btn {
 			position:fixed; top:14px; right:14px; width:36px; height:36px;
-			border-radius:10px; border:1px solid var(--border); background:var(--card);
+			border-radius:50%; border:1px solid var(--border); background:var(--card);
 			color:var(--soft); font-size:1rem; cursor:pointer; transition:all .15s;
 		}
 		.theme-btn:hover { color:var(--text); border-color:var(--border-hi); }
-		body { background-image:radial-gradient(ellipse at top, var(--accent-dim), transparent 60%); background-attachment:fixed; }
 	</style>
 </head>
 <body>
@@ -374,8 +355,9 @@
 		<small>Session is active — no action needed</small>
 	</div>
 
-	<a href="/admin" class="admin-link">Open Admin Panel →</a>
 </div>
+
+<a href="/admin" class="admin-link">Open Admin Panel →</a>
 
 <script>
 // ── Method toggle ─────────────────────────────────────────────────────────────
@@ -406,7 +388,8 @@ function setConn(on) {
 	const dot   = document.getElementById('dot')
 	const label = document.getElementById('connLabel')
 	dot.className = 'dot' + (on ? ' on' : '')
-	label.innerHTML = `<span class="dot${on ? ' on' : ''}"></span>${on ? 'Connected' : 'Disconnected'}`
+	label.innerHTML = `<span class="dot${on ? ' on' : ''}"></span><span id="connText"></span>`
+	document.getElementById('connText').textContent = on ? 'Connected' : 'Disconnected'
 
 	document.getElementById('loginSection').style.display = on ? 'none'  : 'block'
 	document.getElementById('connectedBox').style.display = on ? 'block' : 'none'

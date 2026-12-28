@@ -23,7 +23,7 @@ import groupMetaStore from "../cache/groupMetaStore.js";
 import userDevicesCache from "../cache/userDevicesCache.js";
 import { clearGroupMeta, isRedisEnabled } from "../cache/redisCache.js";
 import getRedisClient from "../cache/redisClient.js";
-import { ObjectId } from "mongodb";
+import { MongoClient, ObjectId } from "mongodb";
 import { readdir, stat, unlink } from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -519,6 +519,10 @@ router.patch("/api/admin/groups/:jid", requireAdmin, async (req, res) => {
     "is91Only",
     "isAutoStickerOn",
     "isRankNotifOn",
+    "isBirthdayOn",
+    "isButtonsOn",
+    "isAntiLinkOn",
+    "isAntiSpamOn",
     "cmdBlocked",
     "rules",
     "welcome",
@@ -756,7 +760,7 @@ router.get("/api/admin/reminders", requireAdmin, async (_req, res) => {
 });
 
 router.post("/api/admin/reminders", requireAdmin, async (req, res) => {
-  const { jid, text, remindAt, repeat } = req.body;
+  const { jid, text, remindAt, repeat, to } = req.body;
   const when = new Date(remindAt);
   if (!isStr(jid, 100) || !jid.includes("@") || !isStr(text, 4096) || !text.trim())
     return res.status(400).json({ error: "jid and text (max 4096) are required." });
@@ -764,10 +768,14 @@ router.post("/api/admin/reminders", requireAdmin, async (req, res) => {
     return res.status(400).json({ error: "remindAt must be a future time." });
   if (repeat && !["daily", "weekly"].includes(repeat))
     return res.status(400).json({ error: "repeat must be daily or weekly." });
+  // `to` tags one member of a group, like `remind @user`
+  if (to && (!isStr(to, 100) || !/@(s\.whatsapp\.net|lid)$/.test(to) || !jid.trim().endsWith("@g.us")))
+    return res.status(400).json({ error: "to must be a user, and jid a group." });
   try {
     await insertReminder({
       jid: jid.trim(),
       from: jid.trim(),
+      to: to || null,
       text: text.trim(),
       remindAt: when,
       reminded: false,
@@ -821,11 +829,18 @@ const tempFiles = async () => {
   return files;
 };
 
+// dbStats is outside Stable API v1, so mdClient (strict) can't run it; use a plain client for it.
+let statsClient;
+const dbStats = () => {
+  statsClient ??= new MongoClient(process.env.MONGODB_KEY);
+  return statsClient.db("MyBotDataDB").stats();
+};
+
 router.get("/api/admin/storage", requireAdmin, async (_req, res) => {
   try {
     const [files, db] = await Promise.all([
       tempFiles(),
-      mdClient.db("MyBotDataDB").stats(),
+      dbStats(),
     ]);
     res.json({
       temp: { files: files.length, bytes: files.reduce((n, f) => n + f.size, 0) },

@@ -9,11 +9,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
   // const limit = await getMemberData(senderJid);
 
   if (!args[0] || !args[0].includes("reddit.com/r"))
-    return sendMessageWTyping(
-      from,
-      { text: "Provide the post link after command." },
-      { quoted: msg },
-    );
+    return msgInfoObj.fail("No post link given.");
   console.log(args[0]);
   // if (!isGroup) {
   // 	if (limit.dmLimit <= 0) {
@@ -58,11 +54,11 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
           );
         }
       } catch {
-        sendMessageWTyping(from, { text: "No Post Found" }, { quoted: msg });
+        msgInfoObj.fail("No post found at that link.");
       }
     })
     .catch((err) => {
-      sendMessageWTyping(from, { text: err.toString() }, { quoted: msg });
+      msgInfoObj.fail("Couldn't download that post. Check the link.");
       console.log(err);
     });
 };
@@ -71,5 +67,6 @@ export default () => ({
   cmd: ["reddit"],
   desc: "Download a Reddit post from its link.",
   usage: "reddit | post link",
+  quoted: "url",
   handler,
 });

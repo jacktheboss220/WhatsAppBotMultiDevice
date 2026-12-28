@@ -1,7 +1,8 @@
 import { group } from "../../db/groupData.js";
+import { confirmFirst } from "../../utils/actions.js";
 
 const handler = async (sock, msg, from, args, msgInfoObj) => {
-  const { sendMessageWTyping, isGroup } = msgInfoObj;
+  const { sendMessageWTyping, isGroup, senderJid, useButtons } = msgInfoObj;
 
   if (!isGroup) {
     return sendMessageWTyping(
@@ -11,6 +12,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
     );
   }
 
+  const clear = async () => {
   try {
     // Clear the chat history for this group
     await group.updateOne({ _id: from }, { $set: { chatHistory: [] } });
@@ -28,6 +30,17 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
       { quoted: msg },
     );
   }
+  };
+
+  return confirmFirst({
+    useButtons,
+    sendMessageWTyping,
+    from,
+    msg,
+    senderJid,
+    text: "⚠️ Clear Eva's chat memory for this group?",
+    run: clear,
+  });
 };
 
 export default () => ({

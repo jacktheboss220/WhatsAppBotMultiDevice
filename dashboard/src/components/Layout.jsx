@@ -3,12 +3,16 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
   CalendarClock,
+  Check,
+  CheckCheck,
+  Clock,
   HeartPulse,
   Image,
   LayoutDashboard,
   LogOut,
   Menu,
   Moon,
+  PanelLeft,
   ScrollText,
   Search,
   Send,
@@ -62,31 +66,34 @@ export const NAV = [
   },
 ];
 
-function NavList({ onNavigate }) {
+const ROW = 'flex h-9 shrink-0 items-center gap-3 overflow-hidden whitespace-nowrap rounded-md px-2.5 text-sm font-medium transition-colors';
+
+function NavList({ expanded, onNavigate }) {
   return (
-    <nav className='flex flex-col gap-4'>
-      {NAV.map((g) => (
+    <nav className='flex flex-col'>
+      {NAV.map((g, i) => (
         <div key={g.label} className='flex flex-col gap-0.5'>
-          <p className='px-3 pb-1 text-[0.65rem] font-semibold uppercase tracking-widest text-muted'>
-            {g.label}
-          </p>
+          {expanded ? (
+            <p className='px-2.5 pb-1 pt-4 text-xs font-medium text-muted'>{g.label}</p>
+          ) : (
+            i > 0 && <div className='mx-2 my-2 h-px bg-line' />
+          )}
           {g.items.map(({ to, icon: Icon, label, end }) => (
             <NavLink
               key={to}
               to={to}
               end={end}
               onClick={onNavigate}
+              title={label}
               className={({ isActive }) =>
                 cx(
-                  'flex items-center gap-2.5 rounded-md px-3 py-2 text-[0.85rem] font-medium transition-colors',
-                  isActive
-                    ? 'bg-accent/10 text-accent'
-                    : 'text-soft hover:bg-s2 hover:text-ink',
+                  ROW,
+                  isActive ? 'bg-accent text-accent-fg' : 'text-soft hover:bg-s2 hover:text-ink',
                 )
               }
             >
               <Icon className='size-4 shrink-0' />
-              {label}
+              <span className={cx(!expanded && 'sr-only')}>{label}</span>
             </NavLink>
           ))}
         </div>
@@ -95,65 +102,49 @@ function NavList({ onNavigate }) {
   );
 }
 
-function Brand({ number }) {
+function Avatar() {
   return (
-    <div className='flex items-center gap-2.5'>
-      <img
-        src='/eva.jpg'
-        alt='Eva'
-        className='size-9 shrink-0 rounded-[10px] border border-line object-cover'
-      />
-      <div className='min-w-0'>
-        <h1 className='text-[0.95rem] font-semibold leading-tight'>Eva Bot</h1>
-        <p className='truncate text-[0.7rem] text-muted'>{number || 'Loading…'}</p>
-      </div>
+    <img
+      src='/eva.jpg'
+      alt='Eva'
+      className='size-9 shrink-0 rounded-lg border border-line-hi object-cover'
+    />
+  );
+}
+
+// Theme and sign out: the same block in the rail and in the mobile drawer.
+function RailFooter({ expanded, onLogout }) {
+  const { theme, toggle } = useTheme();
+  const hide = !expanded && 'sr-only';
+  return (
+    <div className='flex flex-col gap-0.5 border-t border-line pt-2'>
+      <button onClick={toggle} className={cx(ROW, 'text-soft hover:bg-s2 hover:text-ink')} title='Toggle theme'>
+        {theme === 'dark' ? <Sun className='size-4 shrink-0' /> : <Moon className='size-4 shrink-0' />}
+        <span className={cx(hide)}>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
+      </button>
+      <button onClick={onLogout} title='Sign out' className={cx(ROW, 'text-soft hover:bg-danger/10 hover:text-danger')}>
+        <LogOut className='size-4 shrink-0' />
+        <span className={cx(hide)}>Sign out</span>
+      </button>
     </div>
   );
 }
 
-function SidebarBody({ stats, connected, wsStatus, onOpenSearch, onLogout, onNavigate }) {
-  const { theme, toggle } = useTheme();
+// Connection state, shown the way WhatsApp shows delivery: two ticks = connected, one = connecting, clock = offline.
+function Status({ connected, wsStatus, uptime }) {
+  const [Tick, tone, text] = connected
+    ? [CheckCheck, 'text-success', 'Online']
+    : wsStatus === 'connecting'
+      ? [Check, 'text-muted', 'Connecting…']
+      : [Clock, 'text-danger', 'Offline'];
   return (
-    <>
-      <Brand number={stats?.botNumber} />
-
-      <button
-        onClick={onOpenSearch}
-        className='mt-4 flex items-center gap-2 rounded-md border border-line bg-s2/60 px-3 py-2 text-[0.82rem] text-muted transition-colors hover:border-line-hi hover:text-soft'
-      >
-        <Search className='size-4' />
-        Search…
-        <kbd className='ml-auto rounded border border-line px-1.5 py-px font-mono text-[0.65rem]'>
-          Ctrl K
-        </kbd>
-      </button>
-
-      <div className='mt-5 flex-1'>
-        <NavList onNavigate={onNavigate} />
-      </div>
-
-      <div className='mt-5 flex flex-col gap-2 border-t border-line pt-4'>
-        <div className='flex items-center gap-2 px-1 text-[0.78rem] text-soft'>
-          <span
-            className={cx(
-              'size-2 rounded-full',
-              connected ? 'animate-glow bg-success' : 'bg-danger',
-            )}
-          />
-          {connected ? 'Bot online' : wsStatus === 'connecting' ? 'Connecting…' : 'Bot offline'}
-          <span className='ml-auto text-muted'>{stats ? fmtUptime(stats.uptime) : '—'}</span>
-        </div>
-        <div className='flex gap-2'>
-          <Button variant='outline' size='sm' className='flex-1' onClick={toggle}>
-            {theme === 'dark' ? <Sun /> : <Moon />}
-            {theme === 'dark' ? 'Light' : 'Dark'}
-          </Button>
-          <Button variant='dangerOutline' size='sm' className='flex-1' onClick={onLogout}>
-            <LogOut /> Sign out
-          </Button>
-        </div>
-      </div>
-    </>
+    <div className='flex items-center gap-2 rounded-md border border-line py-1 pl-2.5 pr-3 text-[0.82rem]'>
+      <Tick className={cx('size-4 shrink-0', tone)} aria-hidden />
+      <span className={connected ? 'font-medium text-ink' : tone}>{text}</span>
+      {connected && uptime != null && (
+        <span className='hidden text-muted sm:inline'>up {fmtUptime(uptime)}</span>
+      )}
+    </div>
   );
 }
 
@@ -166,6 +157,11 @@ export default function Layout({ children }) {
   const [stats, setStats] = useState(null);
   const [menu, setMenu] = useState(false);
   const [palette, setPalette] = useState(false);
+  const [open, setOpen] = useState(() => localStorage.getItem('eva-sidebar') !== 'closed');
+  const toggleSidebar = () => {
+    localStorage.setItem('eva-sidebar', open ? 'closed' : 'open');
+    setOpen(!open);
+  };
 
   useEffect(() => {
     const load = () => getStats().then(setStats).catch(() => {});
@@ -174,7 +170,12 @@ export default function Layout({ children }) {
     return () => clearInterval(t);
   }, []);
 
-  useEffect(() => setMenu(false), [location.pathname]);
+  useEffect(() => {
+    setMenu(false);
+    window.scrollTo(0, 0);
+    const item = NAV.flatMap((g) => g.items).find((i) => i.to === location.pathname);
+    document.title = item ? `${item.label} · Eva` : 'Eva — Admin';
+  }, [location.pathname]);
 
   async function handleLogout() {
     try {
@@ -188,49 +189,89 @@ export default function Layout({ children }) {
   }
 
   const connected = wsStatus === 'connected';
-  const body = {
-    stats,
-    connected,
-    wsStatus,
-    onLogout: handleLogout,
-    onOpenSearch: () => {
-      setMenu(false);
-      setPalette(true);
-    },
-    onNavigate: () => setMenu(false),
-  };
-
-  return (
-    <div className='flex min-h-screen flex-col md:h-screen md:flex-row md:overflow-hidden'>
-      {/* Desktop sidebar */}
-      <aside className='hidden w-[248px] shrink-0 flex-col overflow-y-auto rounded-2xl border border-line bg-s1 p-4 shadow-lg md:m-3 md:mr-0 md:flex min-[1920px]:w-[272px]'>
-        <SidebarBody {...body} />
-      </aside>
-
-      {/* Mobile top bar + drawer */}
-      <header className='sticky top-0 z-40 flex items-center justify-between border-b border-line bg-s1/90 px-3.5 py-2.5 backdrop-blur md:hidden'>
-        <Brand number={stats?.botNumber} />
-        <div className='flex items-center gap-1'>
-          <Button variant='ghost' size='icon' onClick={() => setPalette(true)} aria-label='Search'>
-            <Search />
-          </Button>
-          <Button variant='ghost' size='icon' onClick={() => setMenu(true)} aria-label='Open menu'>
+  const page = (
+    <>
+        <header className='sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-bg/80 px-4 backdrop-blur-md md:px-8 min-[1920px]:px-16'>
+          <Button
+            variant='ghost'
+            size='icon'
+            className='md:hidden'
+            onClick={() => setMenu(true)}
+            aria-label='Open menu'
+          >
             <Menu />
           </Button>
+          <Button
+            variant='ghost'
+            size='icon'
+            className='hidden md:inline-flex'
+            onClick={toggleSidebar}
+            aria-label='Toggle sidebar'
+            aria-expanded={open}
+          >
+            <PanelLeft />
+          </Button>
+          <button
+            onClick={() => setPalette(true)}
+            className='flex h-9 w-full max-w-sm items-center gap-2.5 rounded-md border border-line px-3 text-[0.85rem] text-muted transition-colors hover:border-line-hi hover:text-soft'
+          >
+            <Search className='size-4' />
+            <span className='truncate'>Search<span className='hidden sm:inline'> pages and actions</span></span>
+            <kbd className='ml-auto hidden rounded-md bg-s2 px-1.5 py-0.5 font-mono text-[0.68rem] sm:block'>
+              Ctrl K
+            </kbd>
+          </button>
+          <div className='ml-auto'>
+            <Status connected={connected} wsStatus={wsStatus} uptime={stats?.uptime} />
+          </div>
+        </header>
+        <main className='mx-auto w-full max-w-[1480px] px-4 pb-12 pt-6 md:px-8 min-[1920px]:px-16'>
+          {children}
+        </main>
+    </>
+  );
+
+  return (
+    <div className='min-h-screen'>
+      <aside
+        className={cx(
+          'fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-line bg-s1 p-2 transition-[width] duration-200 md:flex',
+          open ? 'w-60' : 'w-[52px]',
+        )}
+      >
+        <div className='flex h-10 items-center gap-3 overflow-hidden'>
+          <Avatar />
+          <div className={cx('min-w-0', !open && 'sr-only')}>
+            <p className='font-semibold leading-tight'>Eva</p>
+            <p className='truncate font-mono text-[0.68rem] text-muted'>{stats?.botNumber || ''}</p>
+          </div>
         </div>
-      </header>
+        <div className='my-2 flex-1 overflow-y-auto overflow-x-hidden'>
+          <NavList expanded={open} />
+        </div>
+        <RailFooter expanded={open} onLogout={handleLogout} />
+      </aside>
+
       <Dialog open={menu} onOpenChange={setMenu}>
         <SheetContent className='md:hidden'>
           <DialogTitle className='sr-only'>Menu</DialogTitle>
-          <SidebarBody {...body} />
+          <div className='flex items-center gap-3 pb-2'>
+            <Avatar />
+            <div className='min-w-0'>
+              <p className='text-[1.05rem] font-semibold leading-tight'>Eva</p>
+              <p className='truncate font-mono text-[0.68rem] text-muted'>{stats?.botNumber || ''}</p>
+            </div>
+          </div>
+          <div className='flex-1'>
+            <NavList expanded onNavigate={() => setMenu(false)} />
+          </div>
+          <RailFooter expanded onLogout={handleLogout} />
         </SheetContent>
       </Dialog>
 
       <CommandPalette open={palette} setOpen={setPalette} groups={NAV} onLogout={handleLogout} />
 
-      <main className='flex-1 p-4 md:overflow-y-auto md:px-8 md:py-7 min-[1440px]:px-[52px] min-[1920px]:px-[68px] min-[2560px]:px-24'>
-        {children}
-      </main>
+      <div className={cx('transition-[padding] duration-200', open ? 'md:pl-60' : 'md:pl-[52px]')}>{page}</div>
     </div>
   );
 }

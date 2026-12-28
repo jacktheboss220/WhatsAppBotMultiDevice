@@ -1,3 +1,5 @@
+import { Check } from 'lucide-react';
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { useEffect, useState, useMemo, useRef } from 'react';
 import { getGroups, updateGroup, getGroupChatHistory, getCommands } from '../lib/api.js';
 import { useToast } from '../App.jsx';
@@ -46,6 +48,10 @@ const TOGGLES = [
   { field: 'isAutoStickerOn', label: 'Auto-Sticker' },
   { field: 'is91Only', label: 'India-Only (+91)' },
   { field: 'isRankNotifOn', label: 'Rank Notifications' },
+  { field: 'isBirthdayOn', label: 'Birthday Wishes' },
+  { field: 'isButtonsOn', label: 'Tap Buttons' },
+  { field: 'isAntiLinkOn', label: 'Anti-Link' },
+  { field: 'isAntiSpamOn', label: 'Anti-Spam' },
 ];
 
 const TYPE_TOTALS = [
@@ -163,7 +169,7 @@ function ChatHistoryModal({ grp, onClose }) {
 function Section({ label, children, className }) {
   return (
     <div className={cx('flex flex-col gap-1.5', className)}>
-      <p className='text-[0.68rem] font-semibold text-muted uppercase tracking-widest'>{label}</p>
+      <p className='text-[0.68rem] font-semibold text-muted'>{label}</p>
       {children}
     </div>
   );
@@ -200,63 +206,54 @@ function MiniStat({ value, label }) {
   );
 }
 
-/* ── Command picker: searchable dropdown over every command ────────────────── */
-function CmdPicker({ cmds, onPick }) {
+/* ── Command picker: searchable checklist over every command ───────────────── */
+function CmdPicker({ cmds, blocked, onBlock, onUnblock }) {
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   const term = q.trim().toLowerCase();
-  const hits = useMemo(
-    () =>
-      cmds
-        .filter(
-          (c) =>
-            !term || c.cmd.some((k) => k.includes(term)) || (c.desc || '').toLowerCase().includes(term),
-        )
-        .slice(0, 8),
-    [cmds, term],
+  const hits = cmds.filter(
+    (c) => !term || c.cmd.some((k) => k.includes(term)) || (c.desc || '').toLowerCase().includes(term),
   );
-  const pick = (c) => {
-    onPick(c);
-    setQ('');
-    setOpen(false);
-  };
 
   return (
-    <div className='relative'>
-      <input
+    <Command
+      shouldFilter={false}
+      className='mt-2 max-w-md rounded-lg border border-line-hi [&_input]:h-9'
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}
+      onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
+    >
+      <CommandInput
+        aria-label='Search commands to block'
+        placeholder='Search commands to block or unblock'
         value={q}
-        onChange={(e) => {
-          setQ(e.target.value);
+        onValueChange={(v) => {
+          setQ(v);
           setOpen(true);
         }}
         onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 120)}
-        onKeyDown={(e) => e.key === 'Enter' && hits[0] && pick(hits[0])}
-        placeholder='search command to block…'
-        className='w-56 px-2.5 py-1 bg-s2 border border-line rounded-md text-ink text-[0.76rem] font-mono outline-none focus:border-accent/50 placeholder:text-muted'
+        onClick={() => setOpen(true)}
       />
       {open && (
-        <div className='absolute left-0 top-full z-20 mt-1 w-72 max-w-[80vw] overflow-hidden rounded-md border border-line bg-bg shadow-lg'>
-          {hits.length ? (
-            hits.map((c) => (
-              <button
-                key={c.cmd[0]}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => pick(c)}
-                className='block w-full px-2.5 py-1.5 text-left hover:bg-s2'
-              >
-                <span className='font-mono text-[0.76rem] text-ink'>{c.cmd.join(', ')}</span>
-                {c.desc && (
-                  <span className='block truncate text-[0.68rem] text-muted'>{c.desc}</span>
-                )}
-              </button>
-            ))
-          ) : (
-            <p className='px-2.5 py-2 text-xs text-muted'>No match</p>
-          )}
+        // keeps focus in the input, so ticking several does not close the list
+        <div onMouseDown={(e) => e.preventDefault()}>
+          <CommandList>
+            <CommandEmpty>No match.</CommandEmpty>
+            {hits.map((c) => {
+              const on = c.cmd.some((k) => blocked.includes(k));
+              return (
+                <CommandItem key={c.cmd[0]} value={c.cmd[0]} onSelect={() => (on ? onUnblock : onBlock)(c)}>
+                  <span className='min-w-0'>
+                    <span className='block font-mono text-xs text-ink'>{c.cmd.join(', ')}</span>
+                    {c.desc && <span className='block truncate text-xs text-muted'>{c.desc}</span>}
+                  </span>
+                  {on && <Check aria-label='Blocked' className='ml-auto shrink-0 text-danger' />}
+                </CommandItem>
+              );
+            })}
+          </CommandList>
         </div>
       )}
-    </div>
+    </Command>
   );
 }
 
@@ -274,7 +271,7 @@ function GroupRow({ grp, cmds, aliasOf, onUpdate, onAddBlock, onRemoveBlock }) {
   return (
     <div
       className={cx(
-        'bg-s1 border rounded-[14px] overflow-hidden transition-colors',
+        'bg-s1 border rounded-xl overflow-hidden transition-colors',
         open ? 'border-accent/30' : 'border-line hover:border-accent/30',
       )}
     >
@@ -306,11 +303,11 @@ function GroupRow({ grp, cmds, aliasOf, onUpdate, onAddBlock, onRemoveBlock }) {
         <div className='flex gap-[18px] col-span-2 md:contents'>
           <div className='md:text-right md:min-w-16'>
             <strong className='block text-[0.95rem] font-semibold'>{fmt(members.length)}</strong>
-            <span className='text-[0.64rem] text-muted uppercase tracking-wider'>Members</span>
+            <span className='text-[0.64rem] text-muted'>Members</span>
           </div>
           <div className='md:text-right md:min-w-16'>
             <strong className='block text-[0.95rem] font-semibold'>{fmt(grp.totalMsgCount)}</strong>
-            <span className='text-[0.64rem] text-muted uppercase tracking-wider'>Messages</span>
+            <span className='text-[0.64rem] text-muted'>Messages</span>
           </div>
         </div>
 
@@ -377,7 +374,12 @@ function GroupRow({ grp, cmds, aliasOf, onUpdate, onAddBlock, onRemoveBlock }) {
               ))}
               {!blockedCmds.length && <span className='text-xs text-muted'>None</span>}
             </div>
-            <CmdPicker cmds={cmds} onPick={(c) => onAddBlock(grp._id, c.cmd)} />
+            <CmdPicker
+              cmds={cmds}
+              blocked={blocked}
+              onBlock={(c) => onAddBlock(grp._id, c.cmd)}
+              onUnblock={(c) => onRemoveBlock(grp._id, c.cmd[0])}
+            />
           </Section>
 
           <TextField

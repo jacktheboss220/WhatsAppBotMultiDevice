@@ -3,6 +3,7 @@ dotenv.config();
 
 import { cmdToText } from "../../utils/commandLoader.js";
 import { askHeavy } from "../../utils/chat.js";
+import { buttonReply, listReply } from "../../utils/buttons.js";
 
 const more = String.fromCharCode(8206);
 const readMore = more.repeat(4001);
@@ -49,13 +50,15 @@ const findCommands = async (question, all) => {
 };
 
 const handler = async (sock, msg, from, args, msgInfoObj) => {
-  let { isGroup, sendMessageWTyping, isOwner } = msgInfoObj;
+  let { isGroup, sendMessageWTyping, isOwner, useButtons, command } = msgInfoObj;
   let prefix = process.env.PREFIX;
 
   const { publicCommands, groupCommands, adminCommands, ownerCommands, directCommands } =
     await cmdToText();
 
-  if (args.length > 0) {
+  // `help cat <public|group>`: the section a category row of the buttons menu opens
+  const sectionOnly = args[0] === "cat" && ["public", "group"].includes(args[1]);
+  if (args.length > 0 && !sectionOnly) {
     const all = [...publicCommands, ...groupCommands, ...adminCommands, ...ownerCommands];
     const query = args[0].toLowerCase().replace(/^[-/]/, "");
     const found = args.length === 1 ? all.find((c) => c.cmd.includes(query)) : null;
@@ -80,7 +83,11 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
               `▸ *${prefix}${cmd.cmd[0]}*${tip ? `\n   ${tip}` : ""}\n   \`${prefix}${cmd.usage}\``,
           )
           .join("\n\n");
-      return sendMessageWTyping(from, { text }, { quoted: msg });
+      const actions = picks.map(({ cmd }) => ({
+        label: `${prefix}${cmd.cmd[0]}`,
+        cmd: cmd.cmd[0],
+      }));
+      return sendMessageWTyping(from, buttonReply(text, actions, useButtons), { quoted: msg });
     }
     const aliases = found.cmd
       .filter((c) => c !== found.cmd[0])
@@ -90,6 +97,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
       `📖 *${prefix}${found.cmd[0]}*\n\n` +
       `*Description:* ${found.desc}\n` +
       `*Usage:* \`${prefix}${found.usage}\`` +
+      (found.example ? `\n*Example:* \`${prefix}${found.example}\`` : "") +
       (aliases ? `\n*Aliases:* ${aliases}` : "");
     return sendMessageWTyping(from, { text }, { quoted: msg });
   }
@@ -116,6 +124,39 @@ ${list.map(line).join("\n\n")}
   const footer = `
 💡 _${prefix}help <command> for usage_
 ♥ buymeacoffee.com/jacktheboss220`;
+
+  if (sectionOnly) {
+    const [title, list] =
+      args[1] === "public" ? ["🌐 PUBLIC", publicCommands] : ["👥 GROUP", groupCommands];
+    return sendMessageWTyping(from, { text: section(title, list) + footer }, { quoted: msg });
+  }
+
+  // `menu` with buttons on: a category list. `help` always sends the full text.
+  if (useButtons && isGroup && command === "menu") {
+    const rows = [
+      {
+        label: "🌐 Public",
+        desc: `${publicCommands.length} commands for everyone`,
+        cmd: "help cat public",
+      },
+      {
+        label: "👥 Group",
+        desc: `${groupCommands.length} commands for members`,
+        cmd: "help cat group",
+      },
+      { label: "🛡️ Admin", desc: "Admin tools", cmd: "admin" },
+      ...(isOwner ? [{ label: "👑 Owner", desc: "Owner tools", cmd: "owner" }] : []),
+    ];
+    return sendMessageWTyping(
+      from,
+      listReply(
+        `🤖 *Eʋα Bσƚ — Menu*\n\n💡 _${prefix}help <command> for usage, or ask what you want to do._`,
+        { button: "Open menu", title: "Menu", rows },
+        true,
+      ),
+      { quoted: msg },
+    );
+  }
 
   const help =
     `🤖 *Eʋα Bσƚ — Menu*

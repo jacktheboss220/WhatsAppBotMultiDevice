@@ -4,7 +4,8 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
   try {
     await sock.groupUpdateSubject(from, evv);
   } catch (err) {
-    sendMessageWTyping(from, { text: err.toString() }, { quoted: msg });
+    console.error(err);
+    sendMessageWTyping(from, { text: "❌ Something went wrong. Try again." }, { quoted: msg });
   }
 };
 

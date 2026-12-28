@@ -12,7 +12,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
   const { sendMessageWTyping } = msgInfoObj;
 
   if (!args[0]) {
-    return sendMessageWTyping(from, { text: `*Please enter a word to search.*` }, { quoted: msg });
+    return msgInfoObj.fail("No word given.");
   }
 
   const word = args[0];
@@ -65,11 +65,7 @@ _${example}_`;
     } catch (llmErr) {
       console.error("dictionary LLM fallback failed:", llmErr.message);
     }
-    return sendMessageWTyping(
-      from,
-      { text: `Couldn't find the word *${word}*. Try another one.` },
-      { quoted: msg },
-    );
+    return msgInfoObj.fail(`Couldn't find the word *${word}*.`);
   }
 };
 
@@ -77,5 +73,7 @@ export default () => ({
   cmd: ["dictionary", "dict"],
   desc: "Look up the meaning of a word (English, Hindi, Hinglish or slang).",
   usage: "dict <word>",
+  example: "dict Sarcasm | dict Racist | dict Joke",
+  quoted: "text",
   handler,
 });

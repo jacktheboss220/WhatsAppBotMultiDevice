@@ -28,7 +28,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
     await sock.groupParticipantsUpdate(from, [taggedJid], "promote");
     sendMessageWTyping(from, { text: `✅ *Promoted*` }, { quoted: msg });
   } catch (err) {
-    sendMessageWTyping(from, { text: err.toString() }, { quoted: msg });
+    sendMessageWTyping(from, { text: "❌ Something went wrong. Try again." }, { quoted: msg });
     console.error(err);
   }
 };

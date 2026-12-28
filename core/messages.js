@@ -2,6 +2,8 @@ import dotenv from "dotenv";
 dotenv.config();
 
 import messageQueue from "../queue/messageQueue.js";
+import { getSock } from "./socketRef.js";
+import { moderate } from "../utils/moderation.js";
 import notifyOwner from "../notify/owner.js";
 import { escapeHtml } from "../notify/telegram.js";
 import { readFileEfficiently } from "../utils/file.js";
@@ -27,6 +29,9 @@ import {
   commandsReadyPromise,
   commandsLoaded,
   aliasesOf,
+  metaOf,
+  usageText,
+  errorText,
 } from "../utils/commandLoader.js";
 import { getBotData } from "../db/botData.js";
 import { recordCommand } from "../db/cmdStats.js";
@@ -34,6 +39,7 @@ import { recordMessage, recordCommandRun } from "../db/dailyStats.js";
 import groupMetaStore from "../cache/groupMetaStore.js";
 import { saveChatMessage } from "../utils/chatLogger.js";
 import { getRankUp } from "../utils/ranks.js";
+import { handleAfk } from "../utils/afk.js";
 
 // Short-lived cache for the globally-disabled command list — avoids a Mongo
 // round trip on every single command (was previously fetched fresh each time).
@@ -87,6 +93,7 @@ const getCommand = async (sock, msg, cache) => {
       "buttonsResponseMessage",
       "templateButtonReplyMessage",
       "listResponseMessage",
+      "interactiveResponseMessage",
       "stickerMessage",
       "documentMessage",
       "audioMessage",
@@ -113,10 +120,12 @@ const getCommand = async (sock, msg, cache) => {
         }
 
         const doSend = async () => {
+          // Slow commands outlive the socket they started on; a reconnect leaves `sock` closed.
+          const live = getSock()?.user ? getSock() : sock;
           if (!isGroupChat) {
-            sock.presenceSubscribe(to).catch(() => {});
+            live.presenceSubscribe(to).catch(() => {});
             await new Promise((resolve) => setTimeout(resolve, 300));
-            sock.sendPresenceUpdate("composing", to).catch(() => {});
+            live.sendPresenceUpdate("composing", to).catch(() => {});
             await new Promise((resolve) => setTimeout(resolve, 500));
           }
 
@@ -126,7 +135,7 @@ const getCommand = async (sock, msg, cache) => {
           };
 
           try {
-            await sock.sendMessage(to, msgObj, sendOptions);
+            await live.sendMessage(to, msgObj, sendOptions);
           } catch (err) {
             console.error("❌ Error sending message:", err.message);
             if (!(isGroupChat && err.message === "not-acceptable")) throw err;
@@ -134,10 +143,10 @@ const getCommand = async (sock, msg, cache) => {
             // locked/changed). Drop every layer and retry once with live metadata; a second 406
             // is real (e.g. the bot is no longer in the group) and is thrown.
             await invalidateGroup(cache, to);
-            await sock.sendMessage(to, msgObj, sendOptions);
+            await live.sendMessage(to, msgObj, sendOptions);
           } finally {
             if (!isGroupChat) {
-              sock.sendPresenceUpdate("paused", to).catch(() => {});
+              live.sendPresenceUpdate("paused", to).catch(() => {});
             }
           }
         };
@@ -172,6 +181,7 @@ const getCommand = async (sock, msg, cache) => {
       buttonsResponseMessage: m.buttonsResponseMessage?.selectedDisplayText,
       templateButtonReplyMessage: m.templateButtonReplyMessage?.selectedDisplayText,
       listResponseMessage: m.listResponseMessage?.title,
+      interactiveResponseMessage: m.interactiveResponseMessage?.body?.text,
     };
 
     let body = bodyMap[type] ?? ""; // handles null + undefined
@@ -185,6 +195,7 @@ const getCommand = async (sock, msg, cache) => {
       "buttonsResponseMessage",
       "templateButtonReplyMessage",
       "listResponseMessage",
+      "interactiveResponseMessage",
       "stickerMessage",
       "documentMessage",
     ];
@@ -195,14 +206,26 @@ const getCommand = async (sock, msg, cache) => {
 
     if (!types.includes(type)) return;
 
-    if (type == "buttonsResponseMessage") {
-      if (msg.message.buttonsResponseMessage.selectedButtonId == "eva")
-        body = body.startsWith(prefix) ? body : prefix + body;
+    // A tap id "cmd:<command and args>" runs that command whatever the label says (utils/buttons.js).
+    // It is only text typed as the tapper, so the role, block and disabled checks below still apply.
+    // Baileys 7.2.4 sends replyButtons as native-flow quick replies; the tapped id is in paramsJson.
+    let nativeFlowId;
+    try {
+      nativeFlowId = JSON.parse(m.interactiveResponseMessage?.nativeFlowResponseMessage?.paramsJson ?? "{}").id;
+    } catch {}
+    const tapId =
+      nativeFlowId ??
+      msg.message?.buttonsResponseMessage?.selectedButtonId ??
+      msg.message?.listResponseMessage?.singleSelectReply?.selectedRowId ??
+      msg.message?.templateButtonReplyMessage?.selectedId;
+    if (tapId?.startsWith("cmd:")) {
+      body = prefix + tapId.slice(4);
+    } else if (type == "buttonsResponseMessage") {
+      if (tapId == "eva") body = body.startsWith(prefix) ? body : prefix + body;
     } else if (type == "templateButtonReplyMessage") {
       body = body.startsWith(prefix) ? body : prefix + body;
     } else if (type == "listResponseMessage") {
-      if (msg.message.listResponseMessage.singleSelectReply.selectedRowId == "eva")
-        body = body.startsWith(prefix) ? body : prefix + body;
+      if (tapId == "eva") body = body.startsWith(prefix) ? body : prefix + body;
     }
 
     if (body[1] == " ") body = body[0] + body.slice(2);
@@ -249,7 +272,7 @@ const getCommand = async (sock, msg, cache) => {
     if (mediaTypeField) {
       recordMessage(mediaTypeField);
       try {
-        await Promise.all([
+        const [senderDoc] = await Promise.all([
           member.findOneAndUpdate(
             { _id: updateId },
             {
@@ -261,6 +284,17 @@ const getCommand = async (sock, msg, cache) => {
           ),
           createMembersData(updateId, updateName),
         ]);
+        const context = msg.message?.[type]?.contextInfo;
+        if (!msg.key.fromMe && !msg.synthetic) {
+          handleAfk({
+            doc: senderDoc,
+            from,
+            senderId: updateId,
+            mentioned: isGroup ? [...(context?.mentionedJid || []), context?.participant] : [],
+            keepAfk: isCmd && command === "afk",
+            send: sendMessageWTyping,
+          }).catch((e) => console.error("[afk error]", e.message));
+        }
       } catch (e) {
         console.error("[member update error]", e.message);
       }
@@ -306,7 +340,17 @@ const getCommand = async (sock, msg, cache) => {
               // Check rank-up using per-group count
               const memberEntry = updated.members?.find((m) => m.id === snapId);
               const grpCount = memberEntry?.count || 0;
-              const rankUp = getRankUp(grpCount);
+              const otherTop = Math.max(
+                0,
+                ...updated.members.filter((m) => m.id !== snapId).map((m) => m.count || 0),
+              );
+              const rankUp = getRankUp(grpCount, otherTop, memberEntry?.bestRank);
+              if (rankUp?.tier) {
+                await group.updateOne(
+                  { _id: from, "members.id": snapId },
+                  { $set: { "members.$.bestRank": rankUp.tier } },
+                );
+              }
               if (rankUp) {
                 const grpCheck = await group.findOne(
                   { _id: from },
@@ -467,6 +511,15 @@ const getCommand = async (sock, msg, cache) => {
     const groupAdmins = isGroup ? getGroupAdmins(groupMetadata.participants) : "";
     const isGroupAdmin = groupAdmins?.includes(senderJid) || false;
 
+    // antilink / antispam: a deleted message never reaches the chatbot or the command handler.
+    if (
+      isGroup &&
+      (groupData?.isAntiLinkOn || groupData?.isAntiSpamOn) &&
+      !msg.key.fromMe &&
+      (await moderate({ sock, msg, from, body, senderJid, senderJidAlt, groupData, groupAdmins, botNumber, sendMessageWTyping }))
+    )
+      return;
+
     //--------------------------------------------CHAT-BOT-FEATURE------------------------------------------------//
     const isChatBotOn = groupData ? groupData.isChatBotOn : false;
     if (isGroup && isChatBotOn && (type == "conversation" || type == "extendedTextMessage")) {
@@ -501,12 +554,7 @@ const getCommand = async (sock, msg, cache) => {
         });
         notifyOwner(
           sock,
-          `🤖 <b>Command Used</b>\n` +
-            `━━━━━━━━━━━━━━\n` +
-            `📌 <b>Command:</b> <code>chat</code>\n` +
-            `👤 <b>User:</b> ${escapeHtml(msg.pushName)}\n` +
-            `📱 <b>ID:</b> <code>${escapeHtml(senderJid)}</code>\n` +
-            `💬 <b>In:</b> ${escapeHtml(groupMetadata.subject)}`,
+          `[cmd] chat [from] (${escapeHtml(senderJid)}) [name] ${escapeHtml(msg.pushName)} [in] ${escapeHtml(groupMetadata.subject)}`,
           msg,
         );
       }
@@ -527,7 +575,7 @@ const getCommand = async (sock, msg, cache) => {
       commandsOwners[command]
     );
     // Unknown words after the prefix ("- yes", "-5") are usually normal chat: stay silent unless it looks like a typo
-    if (!msg.synthetic) sock.readMessages([msg.key]).catch(() => {}); // scheduled reminders have no real message to mark read
+    if (!msg.synthetic) sock.readMessages([msg.key]).catch(() => { }); // scheduled reminders have no real message to mark read
 
     const msgInfoObj = {
       prefix,
@@ -549,6 +597,7 @@ const getCommand = async (sock, msg, cache) => {
       startTime,
       extendedMessageOriginal,
       cache,
+      useButtons: !!groupData?.isButtonsOn, // group switch for tap buttons; DMs always plain text
     };
     const displayFrom = senderJid.endsWith("@s.whatsapp.net")
       ? extractPhoneNumber(senderJid)
@@ -564,16 +613,7 @@ const getCommand = async (sock, msg, cache) => {
       isGroup ? groupMetadata.subject : "Directs",
     );
     if (isKnown)
-      notifyOwner(
-        sock,
-        `🤖 <b>Command Used</b>\n` +
-          `━━━━━━━━━━━━━━\n` +
-          `📌 <b>Command:</b> <code>${escapeHtml(command)}</code>\n` +
-          `👤 <b>User:</b> ${escapeHtml(msg.pushName)}\n` +
-          `📱 <b>ID:</b> <code>${escapeHtml(displayFrom)}</code>\n` +
-          `💬 <b>In:</b> ${escapeHtml(isGroup ? groupMetadata.subject : "Direct Message")}`,
-        msg,
-      );
+      notifyOwner(sock, `[cmd] ${escapeHtml(command)} [from] ${escapeHtml(displayFrom)} [name] ${escapeHtml(msg.pushName)} [in] ${escapeHtml(isGroup ? groupMetadata.subject : "DM")}`, msg,);
     if (command != "") {
       const globallyDisabled = await getDisabledGlobally();
       if (globallyDisabled.includes(command)) {
@@ -626,6 +666,31 @@ const getCommand = async (sock, msg, cache) => {
         name: msg.pushName || senderJid.split("@")[0],
         group: isGroup ? groupMetadata?.subject || "Group" : "DM",
       });
+    }
+    // Commands marked `needsArgs` never see an empty call: they get their usage and example instead.
+    const meta = metaOf(command);
+    msgInfoObj.fail = (why) =>
+      sendMessageWTyping(from, { text: errorText(why, meta, prefix) }, { quoted: msg });
+
+    // Commands marked `quoted` take the replied-to message as input when called bare;
+    // "url" ones take only the first link in it.
+    const reply = extendedMessageOriginal?.quotedMessage;
+    const replyText = (
+      reply?.conversation ??
+      reply?.extendedTextMessage?.text ??
+      reply?.imageMessage?.caption ??
+      reply?.videoMessage?.caption ??
+      ""
+    ).trim();
+    if (meta?.quoted && !args.length && replyText) {
+      const input =
+        (meta.quoted === "url" && replyText.match(/https?:\/\/\S+/)?.[0]) || replyText;
+      args.push(...input.split(/ +/));
+      msgInfoObj.evv = input;
+    }
+
+    if (meta?.needsArgs && !msgInfoObj.evv) {
+      return sendMessageWTyping(from, { text: usageText(meta, prefix) }, { quoted: msg });
     }
     if (commandsPublic[command]) {
       const t0 = Date.now();
@@ -752,7 +817,7 @@ const getCommand = async (sock, msg, cache) => {
             },
             { quoted: msg },
           )
-          .catch(() => {});
+          .catch(() => { });
       }, 1000);
     }
   }

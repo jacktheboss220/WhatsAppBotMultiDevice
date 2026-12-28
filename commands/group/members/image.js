@@ -25,7 +25,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
     await writeFile(media, buffer);
     await sendImage(media);
   } else {
-    sendMessageWTyping(from, { text: `❌ *Reply to sticker only*` }, { quoted: msg });
+    msgInfoObj.fail("Reply to a sticker.");
     console.error("Error not replied");
   }
   async function sendImage(media) {
@@ -35,13 +35,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
       file
         .on("error", (err) => {
           console.log(err);
-          sendMessageWTyping(
-            from,
-            {
-              text: "❌ There is some problem!\nOnly non-animated stickers can be convert to image!",
-            },
-            { quoted: msg },
-          );
+          msgInfoObj.fail("Couldn't convert it. Only still stickers can become images.");
           memoryManager.safeUnlink(media);
           memoryManager.safeUnlink(ran);
         })
@@ -68,7 +62,8 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
           }
         });
     } catch (err) {
-      sendMessageWTyping(from, { text: err.toString() }, { quoted: msg });
+      console.error(err);
+      sendMessageWTyping(from, { text: "❌ Something went wrong. Try again." }, { quoted: msg });
       console.log(err);
     }
   }

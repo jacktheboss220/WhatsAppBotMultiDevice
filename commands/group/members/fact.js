@@ -1,20 +1,20 @@
 import axios from "axios";
+import { buttonReply } from "../../../utils/buttons.js";
 
 const handler = async (sock, msg, from, args, msgInfoObj) => {
-  const { sendMessageWTyping } = msgInfoObj;
+  const { sendMessageWTyping, useButtons } = msgInfoObj;
   const factURL = "https://nekos.life/api/v2/fact";
   try {
     await axios(factURL, { timeout: 8000 }).then((res) => {
       sendMessageWTyping(
         from,
-        {
-          text: `💡 *Random Fact*\n\n${res.data.fact}`,
-        },
+        buttonReply(`💡 *Random Fact*\n\n${res.data.fact}`, [{ label: "💡 Another", cmd: "fact" }], useButtons),
         { quoted: msg },
       );
     });
   } catch (err) {
-    sendMessageWTyping(from, { text: err.toString() }, { quoted: msg });
+    console.error(err);
+    sendMessageWTyping(from, { text: "❌ Something went wrong. Try again." }, { quoted: msg });
     console.log(err);
   }
 };

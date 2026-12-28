@@ -1,99 +1,104 @@
 import axios from "axios";
+import { buttonReply } from "../../../utils/buttons.js";
 const more = String.fromCharCode(8206);
 const readMore = more.repeat(4001);
 
 const poetURL = "https://poetrydb.org/";
 
+const get = (path) => axios(poetURL + path, { timeout: 8000 }).then((r) => r.data);
+// PoetryDB answers 200 with { status: 404, reason } when nothing matches.
+const found = (data) => Array.isArray(data) && data.length > 0;
+
+// Long poems fold behind "Read more" so they don't flood the chat; short ones show whole.
+const FOLD_AFTER = 14;
+const formatPoem = (p) => {
+  const body = p.lines
+    .map((l) => l.trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return (
+    `📜 *${p.title.trim()}*\n✍️ _${p.author}_\n\n` +
+    (p.lines.length > FOLD_AFTER ? `${readMore}\n` : "") +
+    body
+  );
+};
+
+const listText = (head, items) =>
+  `${head}\n\n${readMore}\n${items.map((t, i) => `${i + 1}. ${t.trim()}`).join("\n")}`;
+
+// `author X`, `author X title Y` (old syntax) and `X | Y` all work; `author` is optional.
+const parseQuery = (evv) => {
+  let q = evv.replace(/^author\s+/i, "").trim();
+  const m = q.match(/\s+title\s+/i) ?? q.match(/\s*\|\s*/);
+  return m
+    ? { author: q.slice(0, m.index).trim(), title: q.slice(m.index + m[0].length).trim() }
+    : { author: q };
+};
+
 const handler = async (sock, msg, from, args, msgInfoObj) => {
-  const { sendMessageWTyping, evv } = msgInfoObj;
-  if (!args) return sendMessageWTyping(from, { text: "Provide author argument." }, { quoted: msg });
-  if (args.length == 1 && args[0].toLowerCase() == "authors") {
-    await axios(poetURL + "/author", { timeout: 8000 })
-      .then((res) => {
-        try {
-          let mess = `\n-------------------------------------------------------------\n\n:  *All AUTHORS* : \n\n${readMore}: -------------------------------------------------------------: \n\n`;
-          let i = 1;
-          Object.values(res.data.authors).forEach((value) => {
-            mess += i++ + "- " + value.trim() + "\n";
-          });
-          mess += "\n-------------------------------------------------------------";
-          sendMessageWTyping(from, { text: mess }, { quoted: msg });
-        } catch {
-          sendMessageWTyping(from, { text: res.data.reason }, { quoted: msg });
-        }
-      })
-      .catch((err) => {
-        console.log(err);
-      });
-    return;
-  }
-  if (args.length == 0)
-    return sendMessageWTyping(
+  const { sendMessageWTyping, evv, useButtons } = msgInfoObj;
+  const reply = (text) => sendMessageWTyping(from, { text }, { quoted: msg });
+  const sendPoem = (poem, again) =>
+    sendMessageWTyping(
       from,
-      { text: `Enter author.\n add authors to know all auther.` },
-      { quoted: msg },
+      buttonReply(formatPoem(poem), [{ label: "🔄 Another", cmd: again }], useButtons),
+      {
+        quoted: msg,
+      },
     );
-  if (args.includes("author") && args.includes("title")) {
-    let author = evv
-      .substring(evv.indexOf("author") + 7, evv.lastIndexOf("title"))
-      .trim()
-      .split(" ")
-      .join("%20");
-    let title = evv
-      .substring(evv.indexOf("title") + 6)
-      .trim()
-      .split(" ")
-      .join("%20");
-    if (title == "")
-      return sendMessageWTyping(from, { text: `Enter the title/author.` }, { quoted: msg });
-    await axios(poetURL + "author,title/" + author + ";" + title, { timeout: 8000 })
-      .then((res) => {
-        try {
-          let mess = `\n-------------------------------------------------------------\n\n: ${res.data[0].author} : \n-------------------------------------------------------------\n\nTitle ${res.data[0].title}\n\n-------------------------------------------------------------\n\n${readMore}`;
-          Object.values(res.data[0].lines).forEach((value) => {
-            mess += value.trim() + "\n";
-          });
-          mess += "\n-------------------------------------------------------------";
-          sendMessageWTyping(from, { text: mess }, { quoted: msg });
-        } catch {
-          sendMessageWTyping(from, { text: res.data.reason }, { quoted: msg });
-        }
-      })
-      .catch((err) => {
-        console.log(err);
-      });
-  } else if (args.includes("author")) {
-    let author = evv
-      .substring(evv.indexOf("author") + 7)
-      .trim()
-      .split(" ")
-      .join("%20");
-    await axios(poetURL + "author/" + author + "/title", { timeout: 8000 })
-      .then((res) => {
-        try {
-          let mess = `\n-------------------------------------------------------------\n\n:  *${author}*'s Work  : \n\n${readMore}: -------------------------------------------------------------: \n\n`;
-          let i = 1;
-          Object.values(res.data).forEach((value) => {
-            mess += i++ + "- " + value.title.trim() + "\n";
-          });
-          mess += "\n-------------------------------------------------------------";
-          sendMessageWTyping(from, { text: mess }, { quoted: msg });
-        } catch {
-          sendMessageWTyping(from, { text: res.data.reason }, { quoted: msg });
-        }
-      })
-      .catch((err) => {
-        sendMessageWTyping(from, { text: err.toString() }, { quoted: msg });
-        console.log(err);
-      });
-  } else {
-    sendMessageWTyping(from, { text: `Must include author in command` }, { quoted: msg });
+  try {
+    if (args.length === 0) {
+      const [poem] = await get("random");
+      return sendPoem(poem, "qpoetry");
+    }
+
+    if (args.length === 1 && args[0].toLowerCase() === "authors") {
+      const { authors } = await get("author");
+      return reply(listText(`✍️ *Poets* (${authors.length})\n_Try:_ qpoetry <name>`, authors));
+    }
+
+    // `titles <author>`: the poet's poem titles
+    if (args[0].toLowerCase() === "titles" && args.length > 1) {
+      const author = args.slice(1).join(" ");
+      const data = await get(`author/${encodeURIComponent(author)}/title`);
+      if (!found(data))
+        return reply(`No poet found for "${author}". Send *qpoetry authors* for the list.`);
+      return reply(
+        listText(
+          `📚 *${data[0].author ?? author}* — ${data.length} poems\n_Try:_ qpoetry ${author} | <title>`,
+          data.map((p) => p.title),
+        ),
+      );
+    }
+
+    const { author, title } = parseQuery(evv);
+    const path = title
+      ? `author,title/${encodeURIComponent(author)};${encodeURIComponent(title)}`
+      : `author/${encodeURIComponent(author)}`;
+    const data = await get(path);
+    if (!found(data))
+      return reply(
+        title
+          ? `No poem "${title}" by "${author}". Try *qpoetry titles ${author}*.`
+          : `No poet found for "${author}". Only English poets in PoetryDB; send *qpoetry authors* for the list.`,
+      );
+    // No title given: a random poem by that author.
+    return sendPoem(
+      data[Math.floor(Math.random() * data.length)],
+      title ? "qpoetry" : `qpoetry ${author}`,
+    );
+  } catch (err) {
+    console.log("[qpoetry]", err.message);
+    return reply("Couldn't reach the poetry service. Try again in a moment.");
   }
 };
 
 export default () => ({
   cmd: ["qpt", "qpoetry"],
-  desc: "Get a random poem, optionally by author.",
-  usage: "qpoetry <author>",
+  desc: "Get a random poem, or one by an author. `authors` lists poets, `titles <author>` lists their poems.",
+  usage:
+    "qpoetry | qpoetry <author> | qpoetry <author> | <title> | qpoetry titles <author> | qpoetry authors",
+  example: "qpoetry Emily Dickinson",
   handler,
 });

@@ -13,43 +13,28 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
     const data = await response.json();
     const now = Date.now();
 
-    // Filter and process free games
-    const freeGames = data.data.Catalog.searchStore.elements
-      .filter((game) => {
-        // Check if game is free
-        if (game.price.totalPrice.discountPrice !== 0) return false;
-        // Check if game has promotional offers
-        if (!game.promotions?.promotionalOffers || game.promotions.promotionalOffers.length === 0)
-          return false;
-        return true;
-      })
-      .map((game) => {
-        // Get the promotional offers
-        const offers = game.promotions.promotionalOffers[0]?.promotionalOffers || [];
+    // Epic encodes a 100% off offer as discountPercentage 0. Upcoming games still show full price.
+    const elements = data.data.Catalog.searchStore.elements;
+    const freeOffers = (key) =>
+      elements
+        .flatMap((game) =>
+          (game.promotions?.[key] || [])
+            .flatMap((group) => group.promotionalOffers || [])
+            .filter((offer) => offer.discountSetting?.discountPercentage === 0)
+            .map((offer) => ({
+              title: game.title,
+              startTs: new Date(offer.startDate).getTime(),
+              endTs: new Date(offer.endDate).getTime(),
+            })),
+        )
+        .sort((a, b) => a.startTs - b.startTs);
 
-        return offers
-          .map((offer) => {
-            // Parse dates
-            const startDate = new Date(offer.startDate).getTime();
-            const endDate = new Date(offer.endDate).getTime();
+    const freeGames = freeOffers("promotionalOffers").filter(
+      (o) => o.startTs <= now && o.endTs >= now,
+    );
+    const upcomingGames = freeOffers("upcomingPromotionalOffers").filter((o) => o.startTs > now);
 
-            // Check if offer is currently active
-            if (startDate <= now && endDate >= now) {
-              return {
-                title: game.title,
-                ends: offer.endDate,
-                endTs: endDate,
-                description: game.description || "No description available",
-              };
-            }
-            return null;
-          })
-          .filter((item) => item !== null);
-      })
-      .flat()
-      .sort((a, b) => a.endTs - b.endTs);
-
-    if (freeGames.length === 0) {
+    if (freeGames.length === 0 && upcomingGames.length === 0) {
       return sendMessageWTyping(
         from,
         { text: "😔 No free games available on Epic Games Store right now. Check back later!" },
@@ -57,13 +42,8 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
       );
     }
 
-    // Format the response
-    let message = "*FREE EPIC GAMES*\n\n";
-    message += "━━━━━━━━━━━━━━━━━━━━\n\n";
-
-    freeGames.forEach((game, index) => {
-      const endDate = new Date(game.ends);
-      const formattedDate = endDate.toLocaleString("en-US", {
+    const fmt = (ts) =>
+      new Date(ts).toLocaleString("en-US", {
         timeZone: "Asia/Kolkata",
         month: "short",
         day: "numeric",
@@ -72,6 +52,12 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
         minute: "2-digit",
       });
 
+    // Format the response
+    let message = "*FREE EPIC GAMES*\n\n";
+    message += "━━━━━━━━━━━━━━━━━━━━\n\n";
+
+    if (freeGames.length === 0) message += "_None free right now._\n\n";
+    freeGames.forEach((game, index) => {
       // Calculate time remaining
       const timeLeft = game.endTs - now;
       const daysLeft = Math.floor(timeLeft / (1000 * 60 * 60 * 24));
@@ -79,10 +65,18 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
       const minutesLeft = Math.floor((timeLeft % (1000 * 60 * 60)) / (1000 * 60));
 
       message += `*${index + 1}. ${game.title}*\n`;
-      message += `⏰ Free until: ${formattedDate}\n`;
+      message += `⏰ Free until: ${fmt(game.endTs)}\n`;
       message += `⌛ Time left: ${daysLeft}d ${hoursLeft}h ${minutesLeft}m\n`;
       message += `\n`;
     });
+
+    if (upcomingGames.length) {
+      message += "*UPCOMING FREE GAMES*\n\n";
+      upcomingGames.forEach((game, index) => {
+        message += `*${index + 1}. ${game.title}*\n`;
+        message += `📅 Free: ${fmt(game.startTs)} – ${fmt(game.endTs)}\n\n`;
+      });
+    }
 
     message += "━━━━━━━━━━━━━━━━━━━━\n";
     message += "🔗 Claim at: epicgames.com/en-US/free-games\n";
@@ -91,11 +85,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
     return sendMessageWTyping(from, { text: message }, { quoted: msg });
   } catch (error) {
     console.error("Epic Games error:", error);
-    return sendMessageWTyping(
-      from,
-      { text: `❌ Error fetching Epic Games data:\n${error.message}` },
-      { quoted: msg },
-    );
+    return msgInfoObj.fail("Couldn't get the Epic Games list. Try again.");
   }
 };
 

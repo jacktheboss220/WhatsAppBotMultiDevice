@@ -1,58 +1,14 @@
-// WhatsApp "sound stickers": Message.audioStickerMessage(134) -> FutureProofMessage.message(1)
-// -> StickerMessage.audioMessage(26). Baileys' WAProto (7.0.0-rc14) has neither field, so we
-// patch encode() below. The patch skips itself once a Baileys upgrade defines the fields.
-// Field numbers come from community reports (zapota, whatsapp-rust, flextofc), not WhatsApp docs.
+// WhatsApp "sound stickers": a sticker with an audio clip. Baileys 7.2.2 sends them natively ({ sticker, sound }).
 import { execFile } from "child_process";
 import { promisify } from "util";
 import { existsSync } from "fs";
 import { stat } from "fs/promises";
 import ffmpeg from "fluent-ffmpeg";
-import { generateMessageIDV2, prepareWAMessageMedia, proto } from "baileys";
+import { proto } from "baileys";
 import memoryManager from "./memory.js";
 import { recordSticker } from "../db/stickers.js";
 
 const { Message } = proto;
-
-// Baileys' decoder skips unknown fields, so incoming sound stickers arrive as empty messages.
-// Re-read field `num` (length-delimited) from the raw bytes of the message being decoded.
-function findField(buf, pos, end, num) {
-  const varint = () => {
-    let v = 0, shift = 0, b;
-    do {
-      b = buf[pos++];
-      v += (b & 127) * 2 ** shift;
-      shift += 7;
-    } while (b & 128 && pos < end);
-    return v;
-  };
-  while (pos < end) {
-    const tag = varint();
-    const wire = tag & 7;
-    if (wire === 0) varint();
-    else if (wire === 1) pos += 8;
-    else if (wire === 5) pos += 4;
-    else if (wire === 2) {
-      const len = varint();
-      if (tag >>> 3 === num) return pos + len <= end ? buf.subarray(pos, pos + len) : null;
-      pos += len;
-    } else return null;
-  }
-  return null;
-}
-
-const patchDecode = (Type, num, set) => {
-  const decode = Type.decode;
-  Type.decode = (reader, length, ...rest) => {
-    const raw = reader instanceof Uint8Array;
-    const buf = raw ? reader : reader.buf;
-    const start = raw ? 0 : reader.pos;
-    const end = length === undefined ? (raw ? reader.length : reader.len) : start + length;
-    const m = decode(reader, length, ...rest);
-    const bytes = findField(buf, start, end, num);
-    if (bytes) set(m, bytes);
-    return m;
-  };
-};
 
 // Sticker fileSha256 -> its AudioMessage, in case a quote of the sticker arrives without the audio.
 const audioBySha = new Map();
@@ -64,32 +20,13 @@ const remember = (sticker) => {
 };
 export const audioOf = (sticker) => sticker?.audioMessage || audioBySha.get(shaKey(sticker));
 
-if (!("audioMessage" in Message.StickerMessage.prototype)) {
-  const encodeSticker = Message.StickerMessage.encode;
-  Message.StickerMessage.encode = (m, w) => {
-    w = encodeSticker(m, w);
-    if (m.audioMessage) Message.AudioMessage.encode(m.audioMessage, w.uint32(210).fork()).ldelim();
-    return w;
-  };
-  patchDecode(Message.StickerMessage, 26, (m, bytes) => {
-    m.audioMessage = Message.AudioMessage.decode(bytes);
-    remember(m);
-  });
-}
-if (!("audioStickerMessage" in Message.prototype)) {
-  const encodeMessage = Message.encode;
-  /** @param {any} m */
-  Message.encode = (m, w) => {
-    w = encodeMessage(m, w);
-    if (m.audioStickerMessage) {
-      Message.FutureProofMessage.encode(m.audioStickerMessage, w.uint32(1074).fork()).ldelim();
-    }
-    return w;
-  };
-  patchDecode(Message, 134, (m, bytes) => {
-    m.audioStickerMessage = Message.FutureProofMessage.decode(bytes);
-  });
-}
+// Remember the audio of every sound sticker we decode, for quotes that arrive without it.
+const decodeSticker = Message.StickerMessage.decode;
+Message.StickerMessage.decode = (...args) => {
+  const m = decodeSticker(...args);
+  if (m.audioMessage) remember(m);
+  return m;
+};
 
 let ffmpegPath = process.env.FFMPEG_PATH;
 if (!ffmpegPath) {
@@ -139,7 +76,7 @@ export const toOpus = async (input, out, seconds, boost, start = 0) =>
       .outputOptions([
         "-t", String(seconds),
         "-c:a", "libopus", "-b:a", "64k", "-ac", "1", "-ar", "48000",
-        "-vbr", "on", "-compression_level", "10", "-frame_duration", "20",
+        "-vbr", "on", "-compression_level", "5", "-frame_duration", "20",
         "-avoid_negative_ts", "make_zero",
       ])
       .toFormat("ogg"),
@@ -168,50 +105,59 @@ const cropFilter = (pos) => {
   return `crop=${side}:${side}:${x}:${y},scale=512:512,format=yuv420p`;
 };
 
-// `crop` is a focal position to fill the square; otherwise letterbox.
-export async function toWebp(input, seconds, crop, start = 0) {
-  for (const { q, fps } of STEPS) {
-    const out = memoryManager.generateTempFileName(".webp");
-    await run(
-      ffmpeg(input)
-        .seekInput(start)
-        .videoFilters(`fps=${fps},${crop ? cropFilter(crop) : FIT}`)
-        .outputOptions(["-vcodec", "libwebp", "-lossless", "0", "-q:v", String(q), "-an", "-preset", "default", "-loop", "0", "-t", String(seconds)])
-        .toFormat("webp"),
-      out,
-    );
-    if ((await stat(out)).size <= MAX_WEBP) return out;
-    memoryManager.safeUnlink(out);
+// Each libwebp encode uses ~1 core, so every quality step runs at once (dedicated 6-core box) and the
+// best one that fits wins. At most MAX_JOBS stickers encode together so the bot itself keeps a core free.
+const MAX_JOBS = 2;
+let activeJobs = 0;
+const waiting = [];
+async function limited(fn) {
+  while (activeJobs >= MAX_JOBS) await new Promise((resolve) => waiting.push(resolve));
+  activeJobs++;
+  try {
+    return await fn();
+  } finally {
+    activeJobs--;
+    waiting.shift()?.();
   }
-  throw new Error("Sticker too big even at lowest quality. Use a shorter length, e.g. `*as 10`.");
 }
 
-export async function sendAudioSticker(sock, jid, { webp, ogg, animated, quoted }) {
-  const upload = { upload: sock.waUploadToServer };
-  const [st, au] = await Promise.all([
-    prepareWAMessageMedia({ sticker: webp }, upload),
-    prepareWAMessageMedia({ audio: ogg, mimetype: "audio/ogg; codecs=opus" }, upload),
-  ]);
-  const sticker = st.stickerMessage;
-  Object.assign(sticker, {
-    mimetype: "image/webp",
-    isAnimated: animated,
-    width: 512,
-    height: 512,
-    audioMessage: au.audioMessage,
+// `crop` is a focal position to fill the square; otherwise letterbox.
+export const toWebp = (input, seconds, crop, start = 0) =>
+  limited(async () => {
+    const results = await Promise.allSettled(
+      STEPS.map(async ({ q, fps }) => {
+        const t0 = Date.now();
+        const out = memoryManager.generateTempFileName(".webp");
+        await run(
+          ffmpeg(input)
+            .seekInput(start)
+            .videoFilters(`fps=${fps},${crop ? cropFilter(crop) : FIT}`)
+            .outputOptions(["-vcodec", "libwebp", "-lossless", "0", "-q:v", String(q), "-an", "-preset", "default", "-loop", "0", "-t", String(seconds)])
+            .toFormat("webp"),
+          out,
+        );
+        const { size } = await stat(out);
+        console.log(`[AUDIO-STICKER] webp q${q}/fps${fps}: ${size}B in ${Date.now() - t0}ms`);
+        return { out, size };
+      }),
+    );
+    const done = results.filter((r) => r.status === "fulfilled").map((r) => r.value);
+    // STEPS runs best quality first, so the first one that fits is the best one.
+    const best = done.find((d) => d.size <= MAX_WEBP);
+    done.forEach((d) => d !== best && memoryManager.safeUnlink(d.out));
+    if (best) return best.out;
+    if (!done.length) throw results[0].reason;
+    throw new Error("Sticker too big even at lowest quality. Use a shorter length, e.g. `*as 10`.");
   });
-  if (quoted?.key?.id) {
-    sticker.contextInfo = {
-      stanzaId: quoted.key.id,
-      participant: quoted.key.participant || quoted.key.remoteJid,
-      quotedMessage: quoted.message,
-    };
-  }
-  remember(sticker); // our own sends are never decoded, so steal needs them cached here
-  const message = { audioStickerMessage: { message: { stickerMessage: sticker } } };
-  const messageId = generateMessageIDV2(sock.user?.id);
-  await sock.relayMessage(jid, message, { messageId });
-  // relayMessage skips the sendMessage wrapper that fills the retry cache.
-  sock.cacheSent?.({ remoteJid: jid, id: messageId }, message);
+
+export async function sendAudioSticker(sock, jid, { webp, ogg, animated, quoted }) {
+  const sent = await sock.sendMessage(
+    jid,
+    { sticker: webp, sound: ogg, isAnimated: animated, width: 512, height: 512 },
+    { quoted },
+  );
+  // our own sends are never decoded, so steal needs them cached here
+  const sticker = sent?.message?.audioStickerMessage?.message?.stickerMessage;
+  if (sticker) remember(sticker);
   recordSticker(webp, "audiosticker", { animated, audio: true });
 }

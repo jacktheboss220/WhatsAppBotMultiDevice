@@ -9,6 +9,7 @@ import { Card, CardContent, CardFooter } from '@/components/ui/card';
 export default function Stickers() {
   const [stickers, setStickers] = useState(null);
   const [error, setError] = useState('');
+  // Up to 50 cards, and browsers allow about 16 WebGL contexts: only the hovered card's button runs the effect.
 
   useEffect(() => {
     getStickers()
@@ -50,10 +51,10 @@ export default function Stickers() {
               </CardContent>
               <CardFooter className='p-4 pt-0'>
                 <Button asChild variant='outline' size='sm' className='w-full'>
-                  <a href={stickerUrl(s._id, true)} download>
-                    <Download /> Download
-                  </a>
-                </Button>
+                      <a href={stickerUrl(s._id, true)} download>
+                        <Download /> Download
+                      </a>
+                    </Button>
               </CardFooter>
             </Card>
           ))}

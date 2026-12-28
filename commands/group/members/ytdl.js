@@ -3,6 +3,7 @@ import { generateMessageIDV2 } from "baileys";
 import yts from "yt-search";
 import memoryManager from "../../../utils/memory.js";
 import { readFileEfficiently, isValidVideoFile } from "../../../utils/file.js";
+import { listReply, videoList } from "../../../utils/buttons.js";
 import { youtubedl, ytdlpOpts, parseYouTubeUrl, downloadLimits } from "../../../utils/ytdlp.js";
 
 const getRandom = (ext) => memoryManager.generateTempFileName(ext);
@@ -14,29 +15,46 @@ const findVideoURL = async (name) => {
 };
 
 const handler = async (sock, msg, from, args, msgInfoObj) => {
-  const { sendMessageWTyping, command, evv } = msgInfoObj;
+  const { sendMessageWTyping, command, evv, useButtons } = msgInfoObj;
 
   if (command != "vs") {
     if (!args[0] || !parseYouTubeUrl(args[0])) {
-      return sendMessageWTyping(from, { text: `Enter a youtube link after yt` }, { quoted: msg });
+      return msgInfoObj.fail("No YouTube link given.");
     }
   }
 
   let URL = command == "vs" ? args[0] : parseYouTubeUrl(args[0]);
+  // `yt <link> 360|720|1080|best`; with buttons on, a bare link asks for the quality first
+  const maxHeight = { 360: 360, 720: 720, 1080: 1080, best: 1080 }[args[1]?.toLowerCase()];
+  if (command != "vs" && !maxHeight && useButtons) {
+    const rows = [
+      { label: "🎬 Best (up to 1080p)", cmd: `yt ${URL} best` },
+      { label: "🎬 720p", cmd: `yt ${URL} 720` },
+      { label: "🎬 360p (smallest)", cmd: `yt ${URL} 360` },
+      { label: "🎵 Audio only (mp3)", cmd: `yta ${URL}` },
+    ];
+    return sendMessageWTyping(
+      from,
+      listReply("Pick a quality:", { button: "Choose quality", title: "Quality", rows }, true),
+      { quoted: msg },
+    );
+  }
   if (command == "vs") {
     if (!args[0])
-      return sendMessageWTyping(from, { text: `Enter something to search` }, { quoted: msg });
+      return msgInfoObj.fail("Nothing to search for.");
     try {
+      if (useButtons) {
+        const { videos } = await yts(evv);
+        if (!videos.length)
+          return msgInfoObj.fail(`No video found for: ${evv}`);
+        return sendMessageWTyping(from, videoList(evv, videos.slice(0, 10), "yt"), { quoted: msg });
+      }
       URL = await findVideoURL(evv);
       if (!URL)
-        return sendMessageWTyping(from, { text: `❌ No video found for: ${evv}` }, { quoted: msg });
+        return msgInfoObj.fail(`No video found for: ${evv}`);
     } catch (searchError) {
       console.error("Video search error:", searchError);
-      return sendMessageWTyping(
-        from,
-        { text: `❌ Search failed. Please try again.` },
-        { quoted: msg },
-      );
+      return msgInfoObj.fail("Search failed. Try again.");
     }
   }
 
@@ -75,11 +93,11 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
     // Best H.264 (+AAC, so WhatsApp can play it) up to 1080p whose streams fit under the 60MB send
     // limit (50MB video + <10MB audio), merged by ffmpeg. HLS formats only report filesize_approx,
     // hence the second tier. Falls back to YouTube's pre-muxed 360p when nothing larger fits.
+    const H = maxHeight || 1080;
     const result = await youtubedl(
       URL,
       await ytdlpOpts({
-        format:
-          "bv[height<=1080][vcodec^=avc1][filesize<50M]+ba[ext=m4a][filesize<10M]/best[height<=1080][vcodec^=avc1][filesize_approx<55M]/best[height<=720][ext=mp4]/best[height<=720]/best",
+        format: `bv[height<=${H}][vcodec^=avc1][filesize<50M]+ba[ext=m4a][filesize<10M]/best[height<=${H}][vcodec^=avc1][filesize_approx<55M]/best[height<=${Math.min(H, 720)}][ext=mp4]/best[height<=${Math.min(H, 720)}]/best`,
         mergeOutputFormat: "mp4",
         output: fileDown,
         ...downloadLimits,
@@ -151,6 +169,8 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
 export default () => ({
   cmd: ["yt", "ytv", "vs"],
   desc: "Download a YouTube video from its link.",
-  usage: "yt <youtube link>",
+  usage: "yt <youtube link> [360|720|1080] | vs <search words>",
+  example: "yt https://www.youtube.com/watch?v=dQw4w9WgXcQ 720",
+  quoted: "url",
   handler,
 });

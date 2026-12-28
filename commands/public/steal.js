@@ -16,7 +16,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
   // A sound sticker is wrapped in audioStickerMessage; a normal one is a plain stickerMessage.
   const quoted = normalizeMessageContent(extendedMessageOriginal?.quotedMessage);
   const sticker = quoted?.stickerMessage || quoted?.audioStickerMessage?.message?.stickerMessage;
-  if (!sticker) return sendMessageWTyping(from, { text: `❌ *Reply on Sticker*` }, { quoted: msg });
+  if (!sticker) return msgInfoObj.fail("Reply to a sticker.");
 
   const memberData = await getMemberData(senderJid);
   const text = args.join(" ");
@@ -28,10 +28,22 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
   // stealn = no pack/author
   const finalPack = command === "stealn" ? "" : packOrAuthor ? pack : evv || custom || "eva";
   const finalAuthor =
-    command === "stealn" ? "" : packOrAuthor ? author : evv ? "" : custom ? undefined : "jacktheboss220";
+    command === "stealn"
+      ? ""
+      : packOrAuthor
+        ? author
+        : evv
+          ? ""
+          : custom
+            ? undefined
+            : "jacktheboss220";
 
   try {
-    const webp = await addExifNodeWebpmux(await download(sticker, "sticker"), finalPack, finalAuthor);
+    const webp = await addExifNodeWebpmux(
+      await download(sticker, "sticker"),
+      finalPack,
+      finalAuthor,
+    );
 
     const audio = audioOf(sticker);
     if (audio) {
@@ -51,7 +63,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
     recordSticker(webp, "steal", { animated: !!sticker.isAnimated });
   } catch (err) {
     console.error("[STEAL ERR]", err);
-    await sendMessageWTyping(from, { text: `❌ Failed to steal sticker: ${err.message}` }, { quoted: msg });
+    await msgInfoObj.fail("Couldn't take that sticker. Try again.");
   }
 };
 
@@ -59,5 +71,6 @@ export default () => ({
   cmd: ["steal", "stealn"],
   desc: "Copy a sticker (sound stickers keep their sound) into your own pack, with a custom or default pack and author name.",
   usage: "steal | stealn | steal pack <name> author <name>",
+  example: "steal pack MyPack author Me",
   handler,
 });

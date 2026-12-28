@@ -3,14 +3,9 @@ import axios from "axios";
 import { fileTypeFromBuffer } from "file-type";
 
 const handler = async (sock, msg, from, args, msgInfoObj) => {
-  const { prefix, sendMessageWTyping } = msgInfoObj;
+  const { sendMessageWTyping } = msgInfoObj;
 
-  if (args.length === 0)
-    return sendMessageWTyping(
-      from,
-      { text: `❌ URL is empty! \nSend ${prefix}insta url` },
-      { quoted: msg },
-    );
+  if (args.length === 0) return msgInfoObj.fail("No link given.");
   let urlInstagram = args[0];
 
   if (
@@ -21,11 +16,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
       urlInstagram.includes("instagram.com/tv/")
     )
   )
-    return sendMessageWTyping(
-      from,
-      { text: `❌ Wrong URL! Only Instagram posted videos, tv and reels can be downloaded.` },
-      { quoted: msg },
-    );
+    return msgInfoObj.fail("Only Instagram video, TV and reel links work.");
 
   if (urlInstagram.includes("?")) urlInstagram = urlInstagram.split("/?")[0];
   console.log(urlInstagram);
@@ -62,9 +53,13 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
   // }).catch(() => {
   snapsave(urlInstagram)
     .then(async (res) => {
-      if (res.status) {
-        const data = [...new Set(res.data.map((item) => item.url))];
-
+      // snapsave hands back junk like "https://snapsave.app&dl=1" when it can't read a post
+      let data = [...new Set(res.data?.map((item) => item.url))].filter((url) =>
+        /^https:\/\/[\w.-]+\//.test(url),
+      );
+      if (data.length) console.log("insta: using snapsave");
+      else data = await apifyUrls(urlInstagram);
+      if (data.length) {
         for (let i = 0; i < data.length; i++) {
           // await new Promise((resolve) => setTimeout(resolve, 500));
           const url = data[i];
@@ -89,19 +84,60 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
           await new Promise((resolve) => setTimeout(resolve, 1000));
         }
       } else {
-        sendMessageWTyping(from, { text: "No Data Found!!" }, { quoted: msg });
+        msgInfoObj.fail("Nothing found at that link.");
       }
     })
     .catch((err) => {
       console.log(err);
-      sendMessageWTyping(
-        from,
-        { text: "Error!! Maybe private account or invalid URL." },
-        { quoted: msg },
-      );
+      msgInfoObj.fail("Couldn't download it. The account may be private or the link wrong.");
     });
   // });
 };
+
+// Paid fallbacks for posts snapsave can't read, cheapest first. Off unless APIFY_TOKEN is set.
+const APIFY_FALLBACKS = [
+  {
+    actor: "coder2077~social-media-downloader",
+    input: (link) => ({ urls: [link] }),
+    // albums carry their files in `items` (shape from the actor's readme, not seen live)
+    urls: (row) =>
+      row?.type === "album"
+        ? (row.items ?? []).map((item) => item.download_url ?? item.url)
+        : [row?.download_url],
+  },
+  {
+    actor: "data_dino~instagram-reels-downloader",
+    input: (link) => ({ links: [link] }),
+    // `video_url` is a silent DASH stream; `medias` holds the file with audio, best quality first
+    urls: (row) => [row?.medias?.find((m) => m.type !== "video" || m.hasAudio)?.url],
+  },
+];
+
+async function apifyUrls(link) {
+  if (!process.env.APIFY_TOKEN) return [];
+  for (const { actor, input, urls } of APIFY_FALLBACKS) {
+    try {
+      const res = await axios.post(
+        `https://api.apify.com/v2/acts/${actor}/run-sync-get-dataset-items`,
+        input(link),
+        {
+          params: { maxTotalChargeUsd: 0.05 },
+          headers: { Authorization: `Bearer ${process.env.APIFY_TOKEN}` },
+          timeout: 90000,
+        },
+      );
+      const found = urls(res.data?.[0]).filter(Boolean);
+      if (found.length) {
+        console.log(`insta: using ${actor}`);
+        return found;
+      }
+      console.log(`insta: ${actor} gave no media`);
+    } catch (err) {
+      console.log(`insta: ${actor} failed:`, err.message);
+    }
+  }
+  return [];
+}
 
 async function detectUrlType(url) {
   try {
@@ -136,5 +172,7 @@ export default () => ({
   cmd: ["insta", "i"],
   desc: "Download an Instagram post from its link.",
   usage: "insta | i <url>",
+  example: "insta https://www.instagram.com/reel/abc/",
+  quoted: "url",
   handler,
 });

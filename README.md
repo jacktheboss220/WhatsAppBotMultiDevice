@@ -8,7 +8,7 @@ A multi-device WhatsApp bot built on [Baileys](https://github.com/WhiskeySockets
 
 ## Features
 
-- **Commands** for everyday use: stickers, YouTube / Instagram / Twitter / Reddit downloads, lyrics, translation, weather, reminders, Wikipedia, memes and more (full list below).
+- **Commands** for everyday use: stickers, YouTube / Instagram / Twitter / Reddit downloads, translation, weather, reminders, Wikipedia, memes and more (full list below).
 - **Eva**: a Gemini-powered group assistant that can chat and summarise the group's history.
 - **Group tools**: welcome messages, rules, warnings, rank / XP, message counts, per-group feature toggles and command blocking.
 - **Admin dashboard** (React + Vite) at `/admin`: status, QR pairing, groups, members, analytics, command stats, logs, broadcast and direct messages. Login is by admin password or Google OAuth.
@@ -65,9 +65,8 @@ Copy `.env.example` to `.env`. Never commit it.
 | `MONGODB_KEY`                                                 | MongoDB connection string ([mongodb.com](https://www.mongodb.com/)) |
 | `GOOGLE_API_KEY`                                              | Gemini key for Eva                                                |
 | `GOOGLE_API_KEY_SEARCH`, `SEARCH_ENGINE_KEY`                  | Google Custom Search (`img`, `search`)                            |
-| `REMOVE_BG_KEY`                                               | [remove.bg](https://www.remove.bg/api) (`removebg`)               |
-| `GENIUS_ACCESS_SECRET`                                        | [Genius](https://docs.genius.com/) (`lyric`)                      |
 | `YTDLP_PATH`, `YTDLP_COOKIES`                                 | yt-dlp binary and optional cookies.txt for sign-in / age checks   |
+| `APIFY_TOKEN`                                                 | Optional paid fallback for `insta` when snapsave fails            |
 | `FFMPEG_PATH`                                                 | ffmpeg binary (blank = bundled)                                   |
 | `ADMIN_PASSWORD`, `SESSION_SECRET`                            | Dashboard login and session signing                               |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_ALLOWED_EMAILS` | Optional Google OAuth login for the dashboard               |
@@ -152,6 +151,8 @@ Send `help` (or `menu`) in chat for the live list, or `help <command>` for detai
 | `search` / `gs`          | Google search                                           | `-search bun runtime`        |
 | `remind` / `reminder`    | Reminders up to 1 week, optional repeat (IST)           | `-remind 2h call mom`        |
 | `rank` / `level` / `xp`  | Your rank and XP in the group                           | `-rank @user`                |
+| `ranks`                  | All ranks and what each needs           | `-ranks`                     |
+| `afk`                    | Mark yourself away                      | `-afk sleeping`              |
 | `reddit`                 | Download a Reddit post                                  | `-reddit <link>`             |
 | `idp` / `dp`             | Instagram profile picture                               | `-idp username`              |
 | `epicgames`              | Current free games on Epic                              | `-epicgames`                 |
@@ -165,14 +166,12 @@ Send `help` (or `menu`) in chat for the live list, or `help <command>` for detai
 | `yt` / `ytv`, `yta`          | Download a YouTube video / its audio           |
 | `song` / `play`              | Download a song by name                        |
 | `insta` / `i`, `twitter` / `x` | Download Instagram / Twitter posts           |
-| `lyric` / `l`                | Song lyrics                                    |
 | `mp3` / `tomp3`              | Video to MP3 (reply to the video)              |
 | `image` / `toimg`, `togif`   | Sticker to image / GIF                         |
-| `removebg` / `bg`            | Remove an image background                     |
 | `text` / `txt`               | Add top/bottom text to an image                |
 | `img`                        | Google Images search                           |
 | `meme`, `joke`, `fact`, `advice`, `quote`, `proquote`, `qpoetry` | Fun content   |
-| `news`, `horo`, `ud`, `dict`, `gender`, `love`, `un` | News, horoscope, dictionaries, name tools, Udemy freebies |
+| `news`, `horo`, `ud`, `dict`, `gender`, `love` | News, horoscope, dictionaries, name tools |
 | `rules`, `getwarn`           | Group rules / a member's warnings              |
 | `mycount`, `totalg`          | Your message counts                            |
 

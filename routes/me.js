@@ -10,8 +10,11 @@ import { RANK_FIXED, getRank } from "../utils/ranks.js";
 const router = Router();
 
 // The only fields a member may change (admin-only fields like isBlock/warnings are not here).
-const EDITABLE = { nickname: 30, customStealText: 40, bio: 120 };
+const EDITABLE = { nickname: 30, customStealText: 40, bio: 120, birthday: 10 };
 const clean = (v) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, "").trim() : null);
+
+const isDate = (v) =>
+  /^(19|20)\d\d-\d\d-\d\d$/.test(v) && !isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v);
 
 const requireMember = (req, res, next) =>
   req.session?.memberJid ? next() : res.status(401).json({ error: "Not logged in." });
@@ -61,6 +64,7 @@ router.get("/api/me", requireMember, async (req, res) => {
       phone: m.phoneNumber || "",
       nickname: m.nickname || "",
       bio: m.bio || "",
+      birthday: m.birthday || "",
       customStealText: m.customStealText || "",
       isBlock: !!m.isBlock,
       counts: {
@@ -72,6 +76,7 @@ router.get("/api/me", requireMember, async (req, res) => {
         pdf: m.pdftotal || 0,
       },
       rank: { name: rank.name, emoji: rank.emoji },
+      ladder: RANK_FIXED,
       next: next && { name: next.name, emoji: next.emoji, remaining: next.msgs - total, at: next.msgs },
       groups: groups
         .map((g) => ({ name: names[g._id], count: g.members?.[0]?.count || 0 }))
@@ -96,6 +101,9 @@ router.patch("/api/me", requireMember, async (req, res) => {
     const v = clean(req.body[field]);
     if (v === null || v.length > max)
       return res.status(400).json({ error: `${field} must be text up to ${max} characters` });
+    // stored as YYYY-MM-DD; round-tripping through Date rejects days like 02-30
+    if (field === "birthday" && v && !(isDate(v) && v <= new Date().toISOString().slice(0, 10)))
+      return res.status(400).json({ error: "birthday must be a real past date" });
     if (v) set[field] = v;
     else unset[field] = "";
   }

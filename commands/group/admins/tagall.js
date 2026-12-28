@@ -67,7 +67,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
     }
   } catch (err) {
     console.log(err);
-    sendMessageWTyping(from, { text: err.toString() }, { quoted: msg });
+    sendMessageWTyping(from, { text: "❌ Something went wrong. Try again." }, { quoted: msg });
   }
 };
 

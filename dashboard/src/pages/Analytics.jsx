@@ -1,3 +1,4 @@
+import { Select } from '@/components/ui/select';
 import { useEffect, useMemo, useState } from 'react';
 import { Bar, Doughnut, Line } from 'react-chartjs-2';
 import { Crown, Flame, MessageSquare, Terminal, TrendingUp } from 'lucide-react';
@@ -35,7 +36,7 @@ function Kpi({ icon: Icon, label, value, sub, delta }) {
           <strong className='text-[1.4rem] font-semibold leading-none tabular-nums'>{value}</strong>
           {delta}
         </div>
-        <span className='mt-1 block text-[0.7rem] font-medium uppercase tracking-wider text-muted'>{label}</span>
+        <span className='mt-1 block text-[0.7rem] font-medium text-muted'>{label}</span>
         {sub && <span className='block text-xs text-muted'>{sub}</span>}
       </div>
     </Card>
@@ -255,7 +256,7 @@ export default function Analytics() {
                 />
                 <div className='pointer-events-none absolute inset-0 flex flex-col items-center justify-center'>
                   <strong className='text-xl font-semibold tabular-nums'>{totalMessages.toLocaleString()}</strong>
-                  <span className='text-[0.65rem] uppercase tracking-wider text-muted'>messages</span>
+                  <span className='text-[0.65rem] text-muted'>messages</span>
                 </div>
               </div>
               <ul className='flex w-full flex-col gap-2'>
@@ -304,19 +305,13 @@ export default function Analytics() {
         <>
           <div className='mb-3 flex items-center gap-2 text-sm text-soft'>
             Commands for
-            <select
+            <Select
+              aria-label='Commands for'
+              className='max-w-[260px]'
               value={scope}
-              onChange={(e) => setScope(e.target.value)}
-              className='h-9 max-w-[260px] rounded-md border border-line-hi bg-s2 px-2 text-ink outline-none focus:border-accent/50'
-            >
-              <option value=''>All groups + DMs</option>
-              <option value='DM'>DMs only</option>
-              {groups.map((g) => (
-                <option key={g._id} value={g._id}>
-                  {g.grpName || g._id}
-                </option>
-              ))}
-            </select>
+              onChange={setScope}
+              options={[['', 'All groups + DMs'], ['DM', 'DMs only'], ...groups.map((g) => [g._id, g.grpName || g._id])]}
+            />
           </div>
           <div className='grid grid-cols-1 gap-4 lg:grid-cols-2'>
             <BarCard title='Top 10 commands' labels={cmds.top.map(([c]) => c)} values={cmds.top.map(([, n]) => n)} color={t.warning} unit='uses' emptyText='No command usage recorded yet.' />

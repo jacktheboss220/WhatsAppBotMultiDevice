@@ -34,21 +34,21 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
   if (!GOOGLE_API_KEY_SEARCH || !SEARCH_ENGINE_KEY) {
     return sendMessageWTyping(
       from,
-      { text: "```Google API Key or Search Engine Key is Missing```" },
+      { text: "❌ Google API key or search engine key is missing." },
       { quoted: msg },
     );
   }
 
   // Check if there's no query provided
   if (!args[0] && !extendedMessageOriginal) {
-    return sendMessageWTyping(from, { text: "```Enter Word to Search```" }, { quoted: msg });
+    return msgInfoObj.fail("Nothing to search for.");
   }
 
   // Extract search query from quoted message or direct input
   let searchQuery = evv || extendedMessageOriginal?.quotedMessage?.conversation;
 
   if (!searchQuery)
-    return sendMessageWTyping(from, { text: "```Enter Word to Search```" }, { quoted: msg });
+    return msgInfoObj.fail("Nothing to search for.");
 
   // Construct URL for Google Custom Search API
   const urlToSearch = `${baseURL}?key=${GOOGLE_API_KEY_SEARCH}&cx=${SEARCH_ENGINE_KEY}&q=${encodeURIComponent(
@@ -64,18 +64,21 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
     if (searchResults && searchResults.length > 0) {
       // Format and prepare message to send
       const answer = await answerFromResults(searchQuery, searchResults);
-      let message = answer ? `*Answer*: ${answer}\n\n` : "";
-      searchResults.forEach((result) => {
-        message += `*Title*: ${result.title}\n*Snippet*: ${result.snippet}\n*Link*: ${result.link}\n\n`;
+      let message = `🔎 *${searchQuery}*\n\n`;
+      if (answer) message += `💡 ${answer}\n\n`;
+      searchResults.forEach((result, i) => {
+        const snippet = (result.snippet || "").replace(/\s+/g, " ").trim();
+        message += `*${i + 1}. ${result.title}*\n${snippet}\n🔗 ${result.link}\n\n`;
       });
+      message = message.trim();
 
       sendMessageWTyping(from, { text: message }, { quoted: msg });
     } else {
-      sendMessageWTyping(from, { text: "```No Results Found```" }, { quoted: msg });
+      msgInfoObj.fail(`No results for *${searchQuery}*.`);
     }
   } catch (error) {
     console.error("Error during Google search:", error);
-    sendMessageWTyping(from, { text: "```Error occurred while searching```" }, { quoted: msg });
+    msgInfoObj.fail("Search failed. Try again.");
   }
 };
 
@@ -83,5 +86,8 @@ export default () => ({
   cmd: ["search", "gs"],
   desc: "Search Google and show the top results.",
   usage: "search | gs <query>",
+  example: "search how to be a millionaire.",
+  needsArgs: true,
+  quoted: "text",
   handler,
 });

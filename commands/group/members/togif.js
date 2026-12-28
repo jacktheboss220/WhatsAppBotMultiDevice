@@ -74,7 +74,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
 
   const { isMedia, isTaggedSticker } = getMediaFlags(type, content);
   if (!isMedia && !isTaggedSticker) {
-    return sendMessageWTyping(from, { text: "❌ *Reply to an animated sticker*" }, { quoted: msg });
+    return msgInfoObj.fail("Reply to an animated sticker.");
   }
 
   const media = getRandom(".webp");
@@ -103,11 +103,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
     );
   } catch (err) {
     console.error("[togif]", err.message);
-    sendMessageWTyping(
-      from,
-      { text: "❌ Could not convert. Is it an animated sticker?" },
-      { quoted: msg },
-    );
+    msgInfoObj.fail("Couldn't convert it. Is it an animated sticker?");
   } finally {
     memoryManager.safeUnlink(media);
     memoryManager.safeUnlink(out);

@@ -4,6 +4,7 @@ dotenv.config();
 import fs from "fs";
 import axios from "axios";
 import memoryManager from "../../../utils/memory.js";
+import { buttonReply } from "../../../utils/buttons.js";
 import ffmpeg from "fluent-ffmpeg";
 
 // Get FFmpeg path - prioritize environment variable
@@ -58,14 +59,21 @@ const downloadMedia = async (url, filePath) => {
 };
 
 const handler = async (sock, msg, from, args, msgInfoObj) => {
-  const { sendMessageWTyping } = msgInfoObj;
+  const { sendMessageWTyping, useButtons } = msgInfoObj;
+  const another = [{ label: "🤣 Another", cmd: "meme" }];
   const down_meme = getRandom(".mp4");
   const down_gif = getRandom(".gif");
   const memeURL = "https://meme-api.com/gimme";
   await axios.get(`${memeURL}`).then((res) => {
     let url = res.data.url;
     if (url.includes("jpg") || url.includes("jpeg") || url.includes("png")) {
-      sendMessageWTyping(from, { image: { url: res.data.url }, caption: `${res.data.title}` });
+      const image = { url: res.data.url };
+      sendMessageWTyping(
+        from,
+        useButtons
+          ? buttonReply(res.data.title, another, true, { image })
+          : { image, caption: `${res.data.title}` },
+      );
     } else {
       const outputOptions = [
         `-movflags faststart`,
@@ -87,7 +95,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
                     autoDelete: true,
                   });
                   await sendMessageWTyping(from, {
-                    video: videoStream,
+                    video: { stream: videoStream },
                     caption: `${res.data.title}`,
                     gifPlayback: true,
                   });
@@ -99,6 +107,8 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
                     gifPlayback: true,
                   });
                 } finally {
+                  if (useButtons)
+                    sendMessageWTyping(from, buttonReply("More memes?", another, true));
                   memoryManager.safeUnlink(down_gif);
                   memoryManager.safeUnlink(down_meme);
                 }

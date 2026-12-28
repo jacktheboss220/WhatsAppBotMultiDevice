@@ -2,6 +2,7 @@ import { getDueReminders, claimReminder, requeueReminder, decideReminder } from 
 import { getMemberData } from "../db/members.js";
 import { getSock, getCache } from "../core/socketRef.js";
 import getCommand from "../core/messages.js";
+import { checkBirthdays } from "./birthday.js";
 
 const MAX_ATTEMPTS = 3;
 
@@ -86,15 +87,19 @@ export const checkReminders = async () => {
           continue;
         }
 
-        const isGroup = reminder.from !== reminder.jid;
-        // raw = scheduled from the dashboard: send the text exactly as written
+        // dashboard reminders have jid === from, even for a group
+        const isGroup = reminder.from.endsWith("@g.us");
+        // raw = scheduled from the dashboard: send the text as written, after the tag if there is one
+        const forWhom = reminder.to
+          ? `\n\nFor @${reminder.to.split("@")[0]}, from @${reminder.jid.split("@")[0]}`
+          : "";
         const text = reminder.raw
-          ? reminder.text
-          : `⏰ *Reminder!*\n\n📝 ${reminder.text}\n\n_Set for ${formatIST(reminder.remindAt)} IST_`;
+          ? `${reminder.to ? `@${reminder.to.split("@")[0]}\n\n` : ""}${reminder.text}`
+          : `⏰ *Reminder!*${forWhom}\n\n📝 ${reminder.text}\n\n_Set for ${formatIST(reminder.remindAt)} IST_`;
 
         try {
           if (isGroup) {
-            await sock.sendMessage(reminder.from, { text, mentions: [reminder.jid] });
+            await sock.sendMessage(reminder.from, { text, mentions: [reminder.jid, reminder.to].filter((j) => j && !j.endsWith("@g.us")) });
           } else {
             await sock.sendMessage(reminder.from, { text });
           }
@@ -117,7 +122,12 @@ let _interval = null;
 
 export const startReminderScheduler = () => {
   if (_interval) return;
-  _interval = setInterval(checkReminders, 60_000); // poll every minute
+  const tick = () => {
+    checkReminders();
+    const sock = getSock();
+    if (sock?.user) checkBirthdays(sock).catch((e) => console.error("[BIRTHDAY]", e.message));
+  };
+  _interval = setInterval(tick, 60_000); // poll every minute
   checkReminders(); // immediate check catches any missed during downtime
   console.log("[REMINDER] Scheduler started");
 };

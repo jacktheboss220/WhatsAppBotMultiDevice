@@ -2,9 +2,12 @@ import { getGroupData, group } from "../../../db/groupData.js";
 import { getMemberData, member } from "../../../db/members.js";
 import { extractPhoneNumber } from "../../../utils/lid.js";
 import { isPrivileged } from "../../../utils/roles.js";
+import { actionButtons } from "../../../utils/actions.js";
+import removeCmd from "./remove.js";
 
 const handler = async (sock, msg, from, args, msgInfoObj) => {
-  let { command, groupAdmins, sendMessageWTyping, botNumber, extendedMessageOriginal } = msgInfoObj;
+  let { command, groupAdmins, sendMessageWTyping, botNumber, extendedMessageOriginal, senderJid, useButtons } =
+    msgInfoObj;
   try {
     if (!extendedMessageOriginal) {
       return sendMessageWTyping(
@@ -60,7 +63,8 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
           });
         }
       } catch (err) {
-        return sendMessageWTyping(from, { text: err.toString() }, { quoted: msg });
+        console.error(err);
+        return sendMessageWTyping(from, { text: "❌ Couldn't update warnings. Try again." }, { quoted: msg });
       }
     }
     if (memberData) {
@@ -74,7 +78,8 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
           );
         }
       } catch (err) {
-        return sendMessageWTyping(from, { text: err.toString() }, { quoted: msg });
+        console.error(err);
+        return sendMessageWTyping(from, { text: "❌ Couldn't update warnings. Try again." }, { quoted: msg });
       }
     }
     // Use extractPhoneNumber for LID/PN compatibility
@@ -86,10 +91,15 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
           warnCount++;
           const bars = "🔴".repeat(warnCount) + "⚪".repeat(Math.max(0, 3 - warnCount));
           warnMsg = `⚠️ *Warning Issued*\n\n@${phoneNumber}\n${bars} *(${warnCount}/3)*\n\n${warnCount >= 3 ? "_⛔ Warning limit reached — you are being removed._" : "_Clean up your act or face removal._"}`;
+          // below the limit the warning offers Undo / Remove (re-running the same context as the admin who warned)
+          const actions = [
+            { label: "↩️ Undo warn", run: () => handler(sock, msg, from, args, { ...msgInfoObj, command: "unwarn" }) },
+            { label: "🚪 Remove user", run: () => removeCmd().handler(sock, msg, from, args, { ...msgInfoObj, confirmed: true }) },
+          ];
           sendMessageWTyping(
             from,
             {
-              text: warnMsg,
+              ...actionButtons(warnMsg, senderJid, actions, useButtons && warnCount < 3),
               mentions: [taggedJid],
             },
             { quoted: msg },
@@ -129,10 +139,11 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
                 try {
                   await sock.groupParticipantsUpdate(from, [taggedJid], "remove");
                 } catch (removeErr) {
+                  console.error(removeErr);
                   // used to announce "Removed" even when WhatsApp refused
                   sendMessageWTyping(
                     from,
-                    { text: `❌ Could not remove: ${removeErr.message}` },
+                    { text: "❌ Couldn't remove that member." },
                     { quoted: msg },
                   );
                   return;
@@ -157,7 +168,8 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
               console.log(err);
             });
         } catch (err) {
-          sendMessageWTyping(from, { text: err.toString() }, { quoted: msg });
+          console.error(err);
+          sendMessageWTyping(from, { text: "❌ Couldn't update warnings. Try again." }, { quoted: msg });
         }
         break;
       case "unwarn":
@@ -180,7 +192,8 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
         break;
     }
   } catch (err) {
-    sendMessageWTyping(from, { text: err.toString() }, { quoted: msg });
+    console.error(err);
+    sendMessageWTyping(from, { text: "❌ Couldn't update warnings. Try again." }, { quoted: msg });
   }
 };
 

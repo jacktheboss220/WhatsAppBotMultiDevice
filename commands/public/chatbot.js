@@ -94,7 +94,9 @@ async function chat(
     const tagMessageSender = await getMemberData(tagMessageSenderJID);
     // Use extractPhoneNumber for LID/PN compatibility in fallback name
     const replySenderName =
-      tagMessageSender?.nickname || tagMessageSender?.username || extractPhoneNumber(tagMessageSenderJID);
+      tagMessageSender?.nickname ||
+      tagMessageSender?.username ||
+      extractPhoneNumber(tagMessageSenderJID);
     const replyContent = JSON.stringify(tagMessage);
     replyInfo = `\n(Replying to ${replySenderName}: ${replyContent})`;
   }
@@ -282,5 +284,6 @@ export default () => ({
   cmd: ["eva", "gemini"],
   desc: "Chat with Eva, the AI assistant.",
   usage: "eva <text>",
+  example: "eva how to get a gf/bf? | eva what are you doing? | gemini summarize the last 24h chat",
   handler,
 });

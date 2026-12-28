@@ -11,11 +11,11 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
   const { sendMessageWTyping, evv, extendedMessageOriginal } = msgInfoObj;
 
   if (!args[0] && !extendedMessageOriginal) {
-    return sendMessageWTyping(from, { text: `❌ *Enter some text*` }, { quoted: msg });
+    return msgInfoObj.fail("No text given.");
   }
 
   let message = evv || extendedMessageOriginal?.quotedMessage?.conversation;
-  if (!message) return sendMessageWTyping(from, { text: `❌ *Enter some text*` }, { quoted: msg });
+  if (!message) return msgInfoObj.fail("No text given.");
   message = message.slice(0, 100).split(":").join("\n");
 
   try {
@@ -49,7 +49,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
     recordSticker(Buffer.from(stickerBuffer), "attp");
   } catch (err) {
     console.error("[TTS ERR]", err.message);
-    sendMessageWTyping(from, { text: `❌ *Failed to create sticker*` }, { quoted: msg });
+    msgInfoObj.fail("Couldn't make the sticker. Try again.");
   }
 };
 
@@ -57,5 +57,6 @@ export default () => ({
   cmd: ["attp"],
   desc: "Turn text into a sticker.",
   usage: "attp <text>",
+  quoted: "text",
   handler,
 });

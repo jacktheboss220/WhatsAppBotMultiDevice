@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { AtSign, Megaphone, Search, User, Users } from 'lucide-react';
@@ -84,7 +85,7 @@ export default function Message() {
     <div>
       <PageHeader title='Message' sub='Send text or media to a user or group, or broadcast text to many groups.' />
 
-      <Card className='grid h-[calc(100dvh-12rem)] min-h-[520px] grid-cols-1 overflow-hidden md:grid-cols-[320px_1fr]'>
+      <Card className='grid h-[calc(100dvh-13rem)] min-h-[520px] grid-cols-1 overflow-hidden md:grid-cols-[320px_1fr]'>
         <div className='flex min-h-0 flex-col border-b border-line md:border-b-0 md:border-r'>
           <div className='flex flex-col gap-3 border-b border-line p-3'>
             <Tabs
@@ -159,18 +160,23 @@ export default function Message() {
               <button
                 key={r.jid}
                 onClick={() => (isBroadcast ? toggle(r.jid) : setTarget(r))}
+                aria-pressed={isBroadcast ? selected.has(r.jid) : undefined}
                 className={cn(
                   'flex w-full items-center gap-3 border-b border-line px-3 py-2.5 text-left transition-colors hover:bg-s2',
                   (isBroadcast ? selected.has(r.jid) : target.jid === r.jid) && 'bg-s2',
                 )}
               >
                 {isBroadcast ? (
-                  <input
-                    type='checkbox'
-                    readOnly
-                    checked={selected.has(r.jid)}
-                    className='size-4 shrink-0 accent-accent'
-                  />
+                  // the row is the button, so this box only shows the state
+                  <span
+                    aria-hidden
+                    className={cn(
+                      'grid size-4 shrink-0 place-items-center rounded border',
+                      selected.has(r.jid) ? 'border-accent bg-accent text-accent-fg' : 'border-line-hi',
+                    )}
+                  >
+                    {selected.has(r.jid) && <Check className='size-3' />}
+                  </span>
                 ) : (
                   <Avatar name={r.name || r.jid} />
                 )}

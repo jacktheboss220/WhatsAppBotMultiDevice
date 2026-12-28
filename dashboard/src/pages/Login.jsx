@@ -3,13 +3,14 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { login } from '../lib/api.js';
 import { useAuth } from '../App.jsx';
 import { reconnectWs } from '../hooks/wsClient.js';
-import { Moon, Sun } from 'lucide-react';
+import { Eye, EyeOff, Moon, Sun } from 'lucide-react';
 import { useTheme } from '../lib/theme.jsx';
 import { Btn, ErrorBox, Field, Input, Spinner } from '../components/ui.jsx';
 
 export default function Login() {
   const { theme, toggle } = useTheme();
   const [password, setPassword] = useState('');
+  const [show, setShow] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const { auth, setAuth, googleAuthEnabled } = useAuth();
@@ -47,7 +48,7 @@ export default function Login() {
   }
 
   return (
-    <div className='relative flex min-h-screen items-center justify-center bg-bg bg-[radial-gradient(ellipse_at_top,color-mix(in_srgb,var(--accent)_14%,transparent),transparent_60%)] p-6'>
+    <div className='relative flex min-h-screen items-center justify-center p-6'>
       <button
         onClick={toggle}
         aria-label='Toggle theme'
@@ -55,29 +56,44 @@ export default function Login() {
       >
         {theme === 'dark' ? <Sun className='size-4' /> : <Moon className='size-4' />}
       </button>
-      <div className='w-full max-w-[360px] rounded-2xl border border-line bg-s1 p-8 shadow-xl'>
-        <div className='text-center mb-6 pb-6 border-b border-line'>
+      <div className='w-full max-w-[360px] rounded-lg border border-line bg-s1 p-8'>
+        <div className='mb-6 flex items-center gap-3.5 border-b border-line pb-6'>
           <img
             src='/eva.jpg'
             alt='Eva'
-            className='size-14 rounded-2xl object-cover border border-line mx-auto mb-3'
+            className='size-14 shrink-0 rounded-full border border-line-hi object-cover'
           />
-          <h1 className='text-[1.1rem] font-bold'>Eva Bot</h1>
-          <p className='text-xs text-muted mt-1'>Admin Panel — Restricted Access</p>
+          <div>
+            <h1 className='text-2xl font-semibold leading-none'>
+              Eva
+            </h1>
+            <p className='mt-1.5 text-xs text-muted'>Admin sign in</p>
+          </div>
         </div>
 
         {error && <ErrorBox className='mb-3.5'>{error}</ErrorBox>}
 
         <form onSubmit={handleSubmit} className='flex flex-col gap-3.5'>
           <Field label='Password'>
-            <Input
-              type='password'
-              placeholder='Enter admin password'
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoFocus
-              required
-            />
+            <div className='relative'>
+              <Input
+                type={show ? 'text' : 'password'}
+                className='pr-10'
+                placeholder='Admin password'
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoFocus
+                required
+              />
+              <button
+                type='button'
+                onClick={() => setShow(!show)}
+                aria-label={show ? 'Hide password' : 'Show password'}
+                className='absolute right-1.5 top-1.5 rounded-md p-1 text-muted hover:text-ink'
+              >
+                {show ? <EyeOff className='size-4' /> : <Eye className='size-4' />}
+              </button>
+            </div>
           </Field>
           <Btn type='submit' disabled={loading} className='py-[11px]'>
             {loading ? (
@@ -85,7 +101,7 @@ export default function Login() {
                 <Spinner size='size-4' /> Signing in…
               </>
             ) : (
-              'Sign In'
+              'Sign in'
             )}
           </Btn>
         </form>

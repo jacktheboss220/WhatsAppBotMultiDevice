@@ -12,7 +12,7 @@ export const getDueReminders = () =>
 
 export const getUserReminders = (jid) =>
   reminders
-    .find({ jid, reminded: false, remindAt: { $gt: new Date() } })
+    .find({ $or: [{ jid }, { to: jid }], reminded: false, remindAt: { $gt: new Date() } })
     .sort({ remindAt: 1 })
     .toArray();
 
@@ -35,7 +35,7 @@ export const decideReminder = (id, approval) =>
 
 export const deleteReminderById = (id) => reminders.deleteOne({ _id: id, reminded: false });
 
-export const deleteReminder = (id, jid) => reminders.deleteOne({ _id: id, jid });
+export const deleteReminder = (id, jid) => reminders.deleteOne({ _id: id, $or: [{ jid }, { to: jid }] });
 
 // Next run strictly in the future. After downtime this SKIPS the missed occurrences instead of
 // returning a time that is still in the past (which used to fire once per minute until caught up).

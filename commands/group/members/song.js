@@ -3,6 +3,7 @@ import { generateMessageIDV2 } from "baileys";
 import yts from "yt-search";
 import memoryManager from "../../../utils/memory.js";
 import { readFileEfficiently, isValidAudioFile } from "../../../utils/file.js";
+import { videoList } from "../../../utils/buttons.js";
 import { youtubedl, ytdlpOpts, downloadLimits } from "../../../utils/ytdlp.js";
 
 const getRandom = (ext) => memoryManager.generateTempFileName(ext);
@@ -14,9 +15,21 @@ const findSongURL = async (name) => {
 };
 
 const handler = async (sock, msg, from, args, msgInfoObj) => {
-  const { evv, command, sendMessageWTyping } = msgInfoObj;
+  const { evv, command, sendMessageWTyping, useButtons } = msgInfoObj;
 
-  if (!args[0]) return sendMessageWTyping(from, { text: `❌ *Enter song name*` }, { quoted: msg });
+  if (!args[0]) return msgInfoObj.fail("No song name given.");
+
+  if (useButtons) {
+    try {
+      const { videos } = await yts(evv);
+      if (videos.length)
+        return sendMessageWTyping(from, videoList(evv, videos.slice(0, 10), "yta"), {
+          quoted: msg,
+        });
+    } catch (err) {
+      console.error("song list failed, using first hit:", err.message);
+    }
+  }
 
   // One status message, edited in place as the command progresses (errors included).
   const status = { remoteJid: from, fromMe: true, id: generateMessageIDV2(sock.user?.id) };
@@ -121,5 +134,7 @@ export default () => ({
   cmd: ["song", "play"],
   desc: "Download a song by name.",
   usage: "song | play | song [song name]",
+  example: "song shameless by camila cabello | play shameless by camila cabello | song shameless",
+  quoted: "text",
   handler,
 });

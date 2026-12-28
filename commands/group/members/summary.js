@@ -93,5 +93,6 @@ export default () => ({
   cmd: ["summary", "summarise", "summarize"],
   desc: "Summarise the group chat for the last 1 hour to 7 days, optionally around a focus.",
   usage: "summary [12h|3d] [focus]",
+  example: "summary 12h plans for the trip",
   handler,
 });

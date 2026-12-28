@@ -34,22 +34,22 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
           });
           userName = data[0].name;
           totalMessageCount += data[0].count;
-          mess += `${data[0].count} - ${grp.grpName}\n`;
+          mess += `${res.indexOf(grp) + 1}. ${grp.grpName} — *${data[0].count}*\n`;
         });
         sendMessageWTyping(
           from,
           {
-            text: `*${userName}'s Message Count In All Groups are*: ${totalMessageCount}\n\n ${readMore}\n\n${mess}`,
+            text: `📊 *${userName}* — messages in all groups\n💬 Total: *${totalMessageCount}* across ${res.length} group${res.length === 1 ? "" : "s"}\n\n${readMore}\n${mess.trim()}`,
           },
           { quoted: msg },
         );
       } else {
-        sendMessageWTyping(from, { text: "No Data Found" }, { quoted: msg });
+        sendMessageWTyping(from, { text: "❌ No data found." }, { quoted: msg });
       }
     })
     .catch((err) => {
       console.error(err);
-      sendMessageWTyping(from, { text: "No Data Found" }, { quoted: msg });
+      sendMessageWTyping(from, { text: "❌ No data found." }, { quoted: msg });
     });
 };
 

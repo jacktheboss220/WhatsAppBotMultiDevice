@@ -1,51 +1,66 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/outfit';
+@import '@fontsource-variable/urbanist';
 
 /* Light is the default; `.dark` on <html> switches the palette (see lib/theme.jsx). */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Palette from the server-stats app: navy surfaces and cyan accent; light mode is derived from it. */
 :root {
-  --bg: #f4f6fa;
-  --bg-grad:
-    radial-gradient(60% 50% at 12% 8%, #bae6fd 0%, transparent 70%),
-    radial-gradient(50% 50% at 92% 92%, #99f6e4 0%, transparent 70%);
-  --s1: rgba(255, 255, 255, 0.6);
-  --s2: rgba(255, 255, 255, 0.5);
-  --s3: #e2e8f0;
-  --line: rgba(15, 23, 42, 0.09);
-  --line-hi: rgba(15, 23, 42, 0.18);
-  --accent: #0284c7;
+  --bg: #f3f5f9;
+  --s1: #ffffff;
+  --s2: #e9edf4;
+  --s3: #dbe1ec;
+  --line: #dde2ec;
+  --line-hi: #c3ccdb;
+  --accent: #00798a;
   --accent-fg: #ffffff;
-  --success: #059669;
-  --warning: #d97706;
-  --danger: #dc2626;
-  --purple: #7c3aed;
-  --ink: #0f172a;
-  --soft: #475569;
-  --muted: #64748b;
+  --success: #047857;
+  --warning: #a15c00;
+  --danger: #d12f2f;
+  --purple: #6d4fd0;
+  --ink: #1a2130;
+  --soft: #3b4456;
+  --muted: #586277;
+  --card-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+  /* Chart series: cyan, violet, pink, green, slate. */
+  --chart-1: #0094a8;
+  --chart-2: #7c5ce0;
+  --chart-3: #d9468f;
+  --chart-4: #0b9a6c;
+  --chart-5: #64748b;
   color-scheme: light;
 }
 
 .dark {
-  --bg: #040910;
-  --bg-grad:
-    radial-gradient(55% 45% at 12% 8%, rgba(14, 116, 144, 0.45) 0%, transparent 70%),
-    radial-gradient(45% 45% at 92% 92%, rgba(13, 148, 136, 0.3) 0%, transparent 70%);
-  --s1: rgba(10, 18, 30, 0.55);
-  --s2: rgba(255, 255, 255, 0.05);
-  --s3: rgba(255, 255, 255, 0.14);
-  --line: rgba(255, 255, 255, 0.12);
-  --line-hi: rgba(255, 255, 255, 0.2);
-  --accent: #0ea5e9;
-  --accent-fg: #04121c;
+  --bg: #0a0d12;
+  --s1: #12161f;
+  --s2: #191f2c;
+  --s3: #232b3b;
+  --line: #1f2633;
+  --line-hi: #313b4f;
+  --accent: #00e5ff;
+  --accent-fg: #0a0d12;
   --success: #10b981;
   --warning: #f59e0b;
   --danger: #ef4444;
-  --purple: #8b5cf6;
-  --ink: #f1f5f9;
-  --soft: #94a3b8;
-  --muted: #7488a0;
+  --purple: #a78bfa;
+  --ink: #e6eaf2;
+  --soft: #c2c9d8;
+  --muted: #8b95a8;
+  --card-shadow: none;
+  --chart-1: #00e5ff;
+  --chart-2: #a78bfa;
+  --chart-3: #f472b6;
+  --chart-4: #10b981;
+  --chart-5: #64748b;
   color-scheme: dark;
+}
+
+/* Inverted cards inside the light theme: navy, not near-black. */
+:root:not(.dark) .dark {
+  --s1: #191f2c;
+  --s2: #232b3b;
+  --line: #232b3b;
 }
 
 /* Design tokens -> Tailwind utilities (bg-s1, text-soft, border-line, text-accent, ...) */
@@ -65,21 +80,12 @@
   --color-ink: var(--ink);
   --color-soft: var(--soft);
   --color-muted: var(--muted);
+  --shadow-card: var(--card-shadow);
 }
 
 @theme {
-  --font-sans: 'Product Sans', 'Outfit Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'Urbanist Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
-  --animate-glow: glow 2.5s ease-in-out infinite;
-  @keyframes glow {
-    0%,
-    100% {
-      box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.4);
-    }
-    50% {
-      box-shadow: 0 0 0 4px rgba(16, 185, 129, 0);
-    }
-  }
 }
 
 @layer base {
@@ -90,19 +96,14 @@
   }
   body {
     @apply bg-bg text-ink font-sans text-sm antialiased;
-    background-image: var(--bg-grad);
-    background-attachment: fixed;
-  }
-  /* glass: every translucent surface blurs what is behind it */
-  .bg-s1 {
-    backdrop-filter: blur(20px) saturate(1.4);
+    font-feature-settings: 'tnum';
   }
   button:not(:disabled),
   [role='button'] {
     cursor: pointer;
   }
   :focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent);
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
   ::-webkit-scrollbar {
@@ -124,4 +125,25 @@
     scrollbar-width: thin;
     scrollbar-color: var(--s3) transparent;
   }
+}
+
+/* Sheets (modals) slide in from the right; Radix waits for the exit animation before unmounting. */
+@keyframes sheet-in {
+  from { opacity: 0; transform: translateX(24px); }
+}
+@keyframes sheet-out {
+  to { opacity: 0; transform: translateX(24px); }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+@keyframes fade-out {
+  to { opacity: 0; }
+}
+[data-sheet][data-state='open'] { animation: sheet-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1); }
+[data-sheet][data-state='closed'] { animation: sheet-out 0.16s ease-in; }
+[data-overlay][data-state='open'] { animation: fade-in 0.2s ease-out; }
+[data-overlay][data-state='closed'] { animation: fade-out 0.16s ease-in; }
+@media (prefers-reduced-motion: reduce) {
+  [data-sheet], [data-overlay] { animation: none !important; }
 }

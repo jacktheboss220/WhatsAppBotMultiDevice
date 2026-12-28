@@ -10,7 +10,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
 
   const url = args[0] && parseYouTubeUrl(args[0]);
   if (!url) {
-    return sendMessageWTyping(from, { text: `❌ *Enter Youtube link*` }, { quoted: msg });
+    return msgInfoObj.fail("No YouTube link given.");
   }
 
   const fileDown = getRandom(".mp3");
@@ -57,5 +57,8 @@ export default () => ({
   cmd: ["yta"],
   desc: "Download the audio of a YouTube video.",
   usage: "yta <youtube link>",
+  example: "yta https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+  needsArgs: true,
+  quoted: "url",
   handler,
 });

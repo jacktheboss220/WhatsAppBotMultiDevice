@@ -9,7 +9,7 @@ const part = (name, base) => {
   return C;
 };
 
-const Card = part('Card', 'rounded-2xl border border-line bg-s1 text-ink shadow-lg');
+const Card = part('Card', 'relative rounded-2xl border border-line bg-s1 text-ink shadow-card');
 const CardHeader = part('CardHeader', 'flex flex-col gap-1.5 p-5');
 const CardTitle = part('CardTitle', 'font-semibold leading-none tracking-tight');
 const CardDescription = part('CardDescription', 'text-sm text-soft');

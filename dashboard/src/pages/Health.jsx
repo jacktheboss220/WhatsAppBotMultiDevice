@@ -1,3 +1,4 @@
+import { confirmDialog } from '../components/Confirm.jsx';
 import { useEffect, useState, useRef } from 'react';
 import {
   getHealth,
@@ -37,8 +38,8 @@ const FILL = { danger: 'bg-danger', warning: 'bg-warning' };
 function HealthCard({ label, value, sub, pct }) {
   const tone = pct === undefined ? null : toneFor(pct);
   return (
-    <div className='bg-s1 border border-line rounded-[14px] p-[18px]'>
-      <p className='text-[0.7rem] text-muted uppercase tracking-wider font-semibold mb-1.5'>
+    <div className='bg-s1 border border-line rounded-xl p-[18px]'>
+      <p className='text-[0.7rem] text-muted font-semibold mb-1.5'>
         {label}
       </p>
       <p className={cx('text-2xl font-bold leading-none', tone && TEXT[tone])}>{value}</p>
@@ -186,8 +187,8 @@ function Storage() {
         <Btn
           variant='danger'
           disabled={!!busy}
-          onClick={() =>
-            confirm("Clear EVERY chat on the bot's WhatsApp account and delete all DM chats? This can't be undone.") &&
+          onClick={async () =>
+            (await confirmDialog("Clear EVERY chat on the bot's WhatsApp account and delete all DM chats? This can't be undone.")) &&
             run('chats', clearWaChats, (r) => `Clearing ${r.total} chats in the background`)()
           }
         >
@@ -430,7 +431,7 @@ export default function Health() {
           <span
             className={cx(
               'size-1.5 rounded-full',
-              connected ? 'bg-success animate-glow' : 'bg-danger',
+              connected ? 'bg-success' : 'bg-danger',
             )}
           />
           {connected ? 'WhatsApp Connected' : 'WhatsApp Disconnected'}
@@ -445,7 +446,7 @@ export default function Health() {
         <HealthCard label='RSS' value={fmtBytes(memory.rss)} sub='Resident set size' />
         <HealthCard label='External' value={fmtBytes(memory.external)} />
       </HealthGrid>
-      <Card className='mb-1'>
+      <Card className='mb-1 mt-8'>
         <div className='flex justify-between mb-2.5'>
           <span className='text-[0.82rem] font-semibold'>Heap Utilization</span>
           <span className={cx('text-[0.82rem]', heapTone ? TEXT[heapTone] : 'text-success')}>
@@ -544,9 +545,9 @@ export default function Health() {
           </div>
           {pairErr && <ErrorBox className='mt-2.5'>{pairErr}</ErrorBox>}
           {pairCode && (
-            <div className='flex flex-wrap items-center justify-between gap-3 mt-2.5 px-[18px] py-3.5 bg-accent/10 border border-accent/30 rounded-[10px]'>
+            <div className='flex flex-wrap items-center justify-between gap-3 mt-2.5 px-[18px] py-3.5 bg-accent/10 border border-accent/30 rounded-xl'>
               <div>
-                <p className='text-[0.67rem] text-accent font-bold uppercase tracking-widest mb-1'>
+                <p className='text-[0.67rem] text-accent font-bold mb-1'>
                   Pairing Code
                 </p>
                 <p className='text-[1.9rem] font-extrabold tracking-[0.2em] font-mono leading-none'>

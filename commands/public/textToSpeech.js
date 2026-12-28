@@ -1,7 +1,7 @@
 import tts from "google-tts-api";
 
 const handler = async (sock, msg, from, args, msgInfoObj) => {
-  const { prefix, sendMessageWTyping, evv, extendedMessageOriginal } = msgInfoObj;
+  const { sendMessageWTyping, evv, extendedMessageOriginal } = msgInfoObj;
   let lang = "en";
   let message = "";
 
@@ -35,31 +35,19 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
 
   // Validate message
   if (!message || message.trim() === "") {
-    return sendMessageWTyping(
-      from,
-      {
-        text: `❌ Text is empty! \n\nUsage:\n• ${prefix}say <text>\n• ${prefix}say hin <hindi text>\n• Reply to a message with ${prefix}say`,
-      },
-      { quoted: msg },
-    );
+    return msgInfoObj.fail("No text given.");
   }
 
   // Check message length
   if (message.length >= 200) {
-    return sendMessageWTyping(
-      from,
-      {
-        text: `❌ Text too long! Limit: ${message.length}/200 characters\nSend ${prefix}say <shorter text>`,
-      },
-      { quoted: msg },
-    );
+    return msgInfoObj.fail(`Text is too long (${message.length}/200 characters).`);
   }
 
   try {
     const url = await tts(message, lang, 0);
 
     if (!url)
-      return sendMessageWTyping(from, { text: `❌ Error generating audio!` }, { quoted: msg });
+      return msgInfoObj.fail("Couldn't make the audio. Try again.");
 
     await sendMessageWTyping(
       from,
@@ -72,11 +60,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
     );
   } catch (error) {
     console.error("TTS Error:", error);
-    return sendMessageWTyping(
-      from,
-      { text: `❌ Error generating text-to-speech: ${error.message}` },
-      { quoted: msg },
-    );
+    return msgInfoObj.fail("Couldn't make the audio. Try again.");
   }
 };
 
@@ -84,5 +68,6 @@ export default () => ({
   cmd: ["say", "tts"],
   desc: "Turn text into a voice message, in English or Hindi.",
   usage: "say <text> | say hin <hindi text> | Reply to message with say",
+  example: "say hello everyone",
   handler,
 });

@@ -209,7 +209,11 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
           try {
             if (!fs.existsSync(ran)) throw new Error("Output sticker file not created");
             // Video stickers used to skip metadata; this writer also handles animated WebP.
-            const stickerBuffer = await addExifNodeWebpmux(await readFile(ran), packName, authorName);
+            const stickerBuffer = await addExifNodeWebpmux(
+              await readFile(ran),
+              packName,
+              authorName,
+            );
             await sendMessageWTyping(
               from,
               { sticker: Buffer.from(stickerBuffer) },
@@ -236,5 +240,6 @@ export default () => ({
   desc: "Turn an image or video into a sticker, with optional pack, author and crop settings.",
   usage:
     "sticker | s [1-100] [pack <packname>] [author <authorname>] [crop/c] [top|bottom|left|right|center] [nometadata]",
+  example: "s (reply to an image or video)",
   handler,
 });

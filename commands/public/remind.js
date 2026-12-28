@@ -1,5 +1,6 @@
 import { insertReminder, getUserReminders, deleteReminder } from "../../db/reminders.js";
 import { askHeavy } from "../../utils/chat.js";
+import { buttonReply, listReply } from "../../utils/buttons.js";
 import notifyOwner from "../../notify/owner.js";
 import {
   commandsPublic,
@@ -14,7 +15,8 @@ const prefix = process.env.PREFIX;
 const asCommand = (text) => {
   if (!text.startsWith(prefix)) return null;
   const name = text.slice(prefix.length).split(/ +/)[0].toLowerCase();
-  const known = commandsPublic[name] || commandsMembers[name] || commandsAdmins[name] || commandsOwners[name];
+  const known =
+    commandsPublic[name] || commandsMembers[name] || commandsAdmins[name] || commandsOwners[name];
   return known && !["remind", "reminder"].includes(name) ? text : null;
 };
 
@@ -146,6 +148,7 @@ const HELP_TEXT =
   `*Repeat:* add \`repeat daily\` or \`repeat weekly\`\n` +
   `*End date:* with repeat, add \`until 2026-12-31\` _(last day, IST)_\n` +
   `*List:* \`remind list\`\n` +
+  `*For someone else (groups):* \`remind @user 9PM medicine\`\n` +
   `*Cancel:* \`remind cancel <number>\`\n` +
   `*Or just say it:* \`remind tomorrow 6pm call mom\`\n\n` +
   `*Time formats:*\n` +
@@ -159,8 +162,23 @@ const HELP_TEXT =
   `\`remind 9AM ${prefix}epic repeat daily until 2026-12-17\` _(runs the command; no media/reply commands)_\n` +
   `\`remind every day at 8am gym until Dec 31\``;
 
-const handler = async (sock, msg, from, args, msgInfoObj) => {
-  const { senderJid, sendMessageWTyping, isOwner } = msgInfoObj;
+const handler = async (sock, msg, from, rawArgs, msgInfoObj) => {
+  const { senderJid, sendMessageWTyping, isOwner, useButtons, isGroup, extendedMessageOriginal } =
+    msgInfoObj;
+
+  // "remind @user ..." aims the reminder at that person; only a leading tag counts, so a tag
+  // inside the message ("call @bob") stays text
+  let args = rawArgs;
+  let target = null;
+  if (args[0]?.startsWith("@")) {
+    const tagged = extendedMessageOriginal?.mentionedJid?.find((j) =>
+      args[0].startsWith(`@${j.split("@")[0]}`),
+    );
+    if (!isGroup || !tagged)
+      return msgInfoObj.fail("To remind someone else, tag them in a group.");
+    if (tagged !== senderJid) target = tagged;
+    args = args.slice(1);
+  }
 
   if (!args[0]) return sendMessageWTyping(from, { text: HELP_TEXT }, { quoted: msg });
 
@@ -174,31 +192,47 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
         const repeatNote = r.repeat
           ? ` _(repeats ${r.repeat}${r.until ? ` until ${formatDay(r.until)}` : ""})_`
           : "";
-        return `*${i + 1}.* ${r.text}${repeatNote}\n    ⏰ ${formatIST(r.remindAt)} IST`;
+        const who = r.to ? (r.to === senderJid ? " _(set for you)_" : " _(for someone else)_") : "";
+        return `*${i + 1}.* ${r.text}${who}${repeatNote}\n    ⏰ ${formatIST(r.remindAt)} IST`;
       })
       .join("\n\n");
+    // rows cancel by id, not by position, so a stale list can't cancel a different reminder
+    const rows = pending.map((r, i) => ({
+      label: `Cancel #${i + 1}`,
+      desc: `${r.text} · ${formatIST(r.remindAt)}`,
+      cmd: `remind cancel ${r._id}`,
+    }));
     return sendMessageWTyping(
       from,
-      { text: `*Your pending reminders:*\n\n${lines}` },
+      listReply(
+        `*Your pending reminders:*\n\n${lines}`,
+        { button: "Cancel one", title: "Cancel a reminder", rows },
+        useButtons,
+      ),
       { quoted: msg },
     );
   }
 
   // remind cancel <n>
   if (args[0] === "cancel") {
+    const byId = /^[0-9a-f]{24}$/i.test(args[1] ?? "");
     const n = parseInt(args[1]);
-    if (!n || n < 1)
+    if (!byId && (!n || n < 1))
       return sendMessageWTyping(
         from,
         { text: "Usage: `remind cancel <number>`\nSee yours with `remind list`." },
         { quoted: msg },
       );
     const pending = await getUserReminders(senderJid);
-    const target = pending[n - 1];
+    const target = byId ? pending.find((r) => String(r._id) === args[1]) : pending[n - 1];
     if (!target)
       return sendMessageWTyping(
         from,
-        { text: `❌ No reminder #${n}. You have ${pending.length} pending.` },
+        {
+          text: byId
+            ? "❌ That reminder is already gone."
+            : `❌ No reminder #${n}. You have ${pending.length} pending.`,
+        },
         { quoted: msg },
       );
     await deleteReminder(target._id, senderJid);
@@ -225,7 +259,9 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
     untilIdx !== -1 ? cleanArgs.filter((_, i) => i !== untilIdx && i !== untilIdx + 1) : cleanArgs;
 
   // checked before parsing so a full queue never spends an LLM call
-  const pendingCount = (await getUserReminders(senderJid)).length;
+  const pendingCount = (await getUserReminders(senderJid)).filter(
+    (r) => r.jid === senderJid,
+  ).length;
   if (pendingCount >= MAX_PENDING)
     return sendMessageWTyping(
       from,
@@ -289,10 +325,12 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
       { quoted: msg },
     );
   const command = asCommand(text);
-  await insertReminder({
+  if (command && target) return msgInfoObj.fail("You can't schedule a command for someone else.");
+  const { insertedId } = await insertReminder({
     jid: senderJid,
     from,
     text,
+    to: target,
     remindAt,
     reminded: false,
     repeat: repeat ?? null,
@@ -313,17 +351,23 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
         `Approve or reject on the dashboard: Scheduled.`,
     );
   const approvalNote =
-    command && !isOwner ? "\n⏳ Needs owner approval. You will be told here when it is decided." : "";
+    command && !isOwner
+      ? "\n⏳ Needs owner approval. You will be told here when it is decided."
+      : "";
   const repeatNote = repeat
     ? `\n🔁 Repeats ${repeat}${until ? ` until ${formatDay(until)}` : ""}`
     : "";
-  return sendMessageWTyping(
-    from,
-    {
-      text: `✅ *${command ? "Command scheduled" : "Reminder set"}!*\n\n${command ? "▶️" : "📝"} _${text}_\n⏰ ${formatIST(remindAt)} IST${repeatNote}${approvalNote}`,
-    },
-    { quoted: msg },
+  const done = `✅ *${command ? "Command scheduled" : "Reminder set"}!*\n\n${command ? "▶️" : "📝"} _${text}_\n⏰ ${formatIST(remindAt)} IST${repeatNote}${approvalNote}`;
+  const actions = [
+    { label: "📋 My reminders", cmd: "remind list" },
+    { label: "❌ Cancel this", cmd: `remind cancel ${insertedId}` },
+  ];
+  const reply = buttonReply(
+    target ? `${done}\n👤 For @${target.split("@")[0]}` : done,
+    actions,
+    useButtons,
   );
+  return sendMessageWTyping(from, target ? { ...reply, mentions: [target] } : reply, { quoted: msg });
 };
 
 export default () => ({
@@ -331,5 +375,6 @@ export default () => ({
   desc: "Set a reminder (start up to 1 week away), with optional repeat and end date. A message that is a bot command (e.g. -epic) runs that command when due. Times are in IST; plain-English times work too.",
   usage:
     "remind <10m|2h|1:30PM|tomorrow 6pm> <message> [repeat daily|weekly [until YYYY-MM-DD]] | remind list | remind cancel <n>",
+  example: "remind 10m drink water",
   handler,
 });

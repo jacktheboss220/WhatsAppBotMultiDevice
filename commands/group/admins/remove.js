@@ -1,8 +1,18 @@
 import { isPrivileged } from "../../../utils/roles.js";
+import { confirmFirst } from "../../../utils/actions.js";
+import { extractPhoneNumber } from "../../../utils/lid.js";
 
 const handler = async (sock, msg, from, args, msgInfoObj) => {
-  const { groupAdmins, sendMessageWTyping, groupMetadata, botNumber, extendedMessageOriginal } =
-    msgInfoObj;
+  const {
+    groupAdmins,
+    sendMessageWTyping,
+    groupMetadata,
+    botNumber,
+    extendedMessageOriginal,
+    senderJid,
+    useButtons,
+    confirmed, // set when a button already asked (warn -> Remove user)
+  } = msgInfoObj;
   // return sendMessageWTyping(
   //     from,
   //     { text: "```❌ The admin commands are blocked for sometime to avoid ban on whatsapp!```" },
@@ -36,6 +46,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
     );
   }
 
+  const doRemove = async () => {
   try {
     await sock
       .groupParticipantsUpdate(from, [taggedJid], "remove")
@@ -46,9 +57,21 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
         console.log(err);
       });
   } catch (err) {
-    sendMessageWTyping(from, { text: err.toString() }, { quoted: msg });
+    sendMessageWTyping(from, { text: "❌ Something went wrong. Try again." }, { quoted: msg });
     console.log(err);
   }
+  };
+
+  return confirmFirst({
+    useButtons: useButtons && !confirmed,
+    sendMessageWTyping,
+    from,
+    msg,
+    senderJid,
+    text: `⚠️ Remove @${extractPhoneNumber(taggedJid)} from this group?`,
+    extra: { mentions: [taggedJid] },
+    run: doRemove,
+  });
 };
 
 export default () => ({

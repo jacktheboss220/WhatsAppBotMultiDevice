@@ -3,7 +3,7 @@ import axios from "axios";
 const handler = async (sock, msg, from, args, msgInfoObj) => {
   const { sendMessageWTyping } = msgInfoObj;
   if (!args[0] || args[0].includes("http"))
-    return sendMessageWTyping(from, { text: `*Provide Username*` }, { quoted: msg });
+    return msgInfoObj.fail("No username given.");
   let prof = args[0];
 
   const headers = {
@@ -28,16 +28,16 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
           from,
           {
             image: { url: res.data.data.user.profile_pic_url_hd },
-            caption: `*Here is the Profile Picture of ${prof}*`,
+            caption: `📸 *@${prof}* — profile picture`,
           },
           { quoted: msg },
         );
       } else {
-        sendMessageWTyping(from, { text: `*No Data Found*` }, { quoted: msg });
+        msgInfoObj.fail(`No profile found for *${prof}*.`);
       }
     })
     .catch(async () => {
-      sendMessageWTyping(from, { text: "*Error fetching profile picture*" }, { quoted: msg });
+      msgInfoObj.fail("Couldn't get the profile picture. Try again.");
     });
 };
 
@@ -45,5 +45,6 @@ export default () => ({
   cmd: ["idp", "dp"],
   desc: "Get an Instagram profile picture from a username.",
   usage: "idp | dp <username>",
+  example: "dp instagram_username",
   handler,
 });

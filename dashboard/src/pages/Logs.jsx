@@ -1,3 +1,4 @@
+import { Checkbox } from '@/components/ui/checkbox';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { getLogs } from '../lib/api.js';
 import { useWsEvent } from '../hooks/useWsEvent.js';
@@ -92,12 +93,7 @@ export default function Logs() {
             : `Saved warnings and errors — ${history.length} shown`
         }>
         <label className='flex items-center gap-[7px] text-[0.8rem] text-soft cursor-pointer'>
-          <input
-            type='checkbox'
-            checked={autoScroll}
-            onChange={(e) => setAutoScroll(e.target.checked)}
-            className='size-3.5 accent-accent'
-          />
+          <Checkbox checked={autoScroll} onCheckedChange={setAutoScroll} />
           Auto-scroll
         </label>
         <SearchInput placeholder='Search logs…' value={q} onChange={(e) => setQ(e.target.value)} />
@@ -126,7 +122,7 @@ export default function Logs() {
         ))}
       </Chips>
 
-      <div className='bg-s1 border border-line rounded-[14px] overflow-y-auto max-h-[clamp(400px,60vh,900px)] font-mono text-xs'>
+      <div className='bg-s1 border border-line rounded-xl overflow-y-auto max-h-[clamp(400px,60vh,900px)] font-mono text-xs'>
         {loading ? (
           <Loading />
         ) : filtered.length === 0 ? (
@@ -143,7 +139,7 @@ export default function Logs() {
                   {fmtTime(entry.ts)}
                 </span>
                 <span
-                  className={`shrink-0 px-1.5 py-px rounded text-[0.65rem] font-bold tracking-wide whitespace-nowrap ${m.cls}`}
+                  className={`shrink-0 px-1.5 py-px rounded text-[0.65rem] font-bold whitespace-nowrap ${m.cls}`}
                 >
                   {m.label}
                 </span>

@@ -1,14 +1,16 @@
 import axios from "axios";
 
+// Wikipedia returns 403 for the default axios User-Agent; policy asks for a descriptive one.
+const headers = {
+  "User-Agent":
+    "WhatsAppBotMultiDevice/1.0 (https://github.com/jacktheboss220/WhatsAppBotMultiDevice)",
+};
+
 const handler = async (sock, msg, from, args, msgInfoObj) => {
-  const { sendMessageWTyping, prefix } = msgInfoObj;
+  const { sendMessageWTyping } = msgInfoObj;
 
   if (!args[0])
-    return sendMessageWTyping(
-      from,
-      { text: `❌ Provide a search term.\n_Usage: ${prefix}wiki <query>_` },
-      { quoted: msg },
-    );
+    return msgInfoObj.fail("No search term given.");
 
   const query = args.join(" ");
 
@@ -21,16 +23,13 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
         format: "json",
         srlimit: 1,
       },
+      headers,
       timeout: 8000,
     });
 
     const results = searchRes.data.query.search;
     if (!results.length)
-      return sendMessageWTyping(
-        from,
-        { text: `❌ No Wikipedia results for *${query}*.` },
-        { quoted: msg },
-      );
+      return msgInfoObj.fail(`No Wikipedia results for *${query}*.`);
 
     const pageId = results[0].pageid;
     const title = results[0].title;
@@ -44,6 +43,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
         explaintext: true,
         format: "json",
       },
+      headers,
       timeout: 8000,
     });
 
@@ -60,11 +60,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
     sendMessageWTyping(from, { text: `📖 *${title}*\n\n${extract}\n\n🔗 ${url}` }, { quoted: msg });
   } catch (err) {
     console.error("wiki error:", err);
-    sendMessageWTyping(
-      from,
-      { text: `❌ Failed to fetch Wikipedia data. Try again.` },
-      { quoted: msg },
-    );
+    msgInfoObj.fail("Couldn't reach Wikipedia. Try again.");
   }
 };
 
@@ -72,5 +68,7 @@ export default () => ({
   cmd: ["wiki", "wikipedia"],
   desc: "Get a short Wikipedia summary of a topic.",
   usage: "wiki <query>",
+  example: "wiki Albert Einstein",
+  quoted: "text",
   handler,
 });

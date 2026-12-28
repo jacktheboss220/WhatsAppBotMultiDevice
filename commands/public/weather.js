@@ -1,5 +1,6 @@
 import axios from "axios";
 import { askHeavy } from "../../utils/chat.js";
+import { buttonReply } from "../../utils/buttons.js";
 
 const TIP_SYSTEM = `Give one short sentence (max 20 words) of practical advice for someone heading out in this weather, such as clothing, umbrella or sun protection. Plain text, no emoji.`;
 
@@ -20,14 +21,10 @@ const weatherTip = async (summary) => {
 };
 
 const handler = async (sock, msg, from, args, msgInfoObj) => {
-  const { sendMessageWTyping, prefix } = msgInfoObj;
+  const { sendMessageWTyping, useButtons } = msgInfoObj;
 
   if (!args[0])
-    return sendMessageWTyping(
-      from,
-      { text: `❌ Provide a city name.\n_Usage: ${prefix}weather <city>_` },
-      { quoted: msg },
-    );
+    return msgInfoObj.fail("No city given.");
 
   const city = args.join(" ");
 
@@ -68,13 +65,17 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
       `☀️ *UV Index:* ${uvIndex}` +
       (tip ? `\n\n💡 _${tip}_` : "");
 
-    sendMessageWTyping(from, { text }, { quoted: msg });
+    sendMessageWTyping(
+      from,
+      buttonReply(text, [{ label: "🔄 Refresh", cmd: `weather ${city}` }], useButtons),
+      { quoted: msg },
+    );
   } catch (err) {
     if (err.response?.status === 404 || err.message?.includes("404")) {
-      return sendMessageWTyping(from, { text: `❌ City *${city}* not found.` }, { quoted: msg });
+      return msgInfoObj.fail(`City *${city}* not found.`);
     }
     console.error("weather error:", err);
-    sendMessageWTyping(from, { text: `❌ Failed to fetch weather. Try again.` }, { quoted: msg });
+    msgInfoObj.fail("Couldn't get the weather. Try again.");
   }
 };
 
@@ -94,5 +95,7 @@ export default () => ({
   cmd: ["weather", "w"],
   desc: "Get the current weather for a city.",
   usage: "weather <city>",
+  example: "weather Lucknow",
+  quoted: "text",
   handler,
 });

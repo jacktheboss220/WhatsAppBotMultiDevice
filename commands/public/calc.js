@@ -32,14 +32,10 @@ const toExpression = async (text) => {
 };
 
 const handler = async (sock, msg, from, args, msgInfoObj) => {
-  const { sendMessageWTyping, prefix, evv } = msgInfoObj;
+  const { sendMessageWTyping, evv } = msgInfoObj;
 
   if (!args[0])
-    return sendMessageWTyping(
-      from,
-      { text: `❌ Provide an expression.\n_Usage: ${prefix}calc 25 * 4 + 10_` },
-      { quoted: msg },
-    );
+    return msgInfoObj.fail("No expression given.");
 
   const expr = evv.trim();
 
@@ -53,11 +49,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
     const result = safeEval(interpreted ?? expr);
 
     if (typeof result !== "number" || !isFinite(result))
-      return sendMessageWTyping(
-        from,
-        { text: `❌ Invalid result. Check your expression.` },
-        { quoted: msg },
-      );
+      return msgInfoObj.fail("That expression has no valid result.");
 
     const formatted = Number.isInteger(result)
       ? result.toLocaleString()
@@ -70,7 +62,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
       { quoted: msg },
     );
   } catch {
-    sendMessageWTyping(from, { text: `❌ Invalid expression: \`${expr}\`` }, { quoted: msg });
+    msgInfoObj.fail(`Invalid expression: ${expr}`);
   }
 };
 
@@ -78,5 +70,8 @@ export default () => ({
   cmd: ["calc", "calculate"],
   desc: "Solve a math expression or a plain-English calculation.",
   usage: "calc <expression> | calc 15% of 2400",
+  example: "calc 15% of 2400",
+  needsArgs: true,
+  quoted: "text",
   handler,
 });

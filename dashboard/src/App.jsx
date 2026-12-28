@@ -16,6 +16,7 @@ const Stickers = lazy(() => import('./pages/Stickers.jsx'));
 const Scheduled = lazy(() => import('./pages/Scheduled.jsx'));
 const Settings = lazy(() => import('./pages/Settings.jsx'));
 import { Loading, Spinner } from './components/ui.jsx';
+import { ConfirmHost } from './components/Confirm.jsx';
 
 // ── Contexts ───────────────────────────────────────────────────────────────────
 export const ToastCtx = createContext(null);
@@ -46,9 +47,10 @@ function ThemedToaster() {
       theme={theme}
       position='top-center'
       style={{
-        '--normal-bg': 'var(--bg)',
+        '--normal-bg': 'var(--s1)',
         '--normal-text': 'var(--ink)',
         '--normal-border': 'var(--line-hi)',
+        '--border-radius': '10px',
       }}
     />
   );
@@ -109,6 +111,7 @@ export default function App() {
           </Routes>
         </BrowserRouter>
         <ThemedToaster />
+        <ConfirmHost />
       </ToastCtx.Provider>
     </AuthCtx.Provider>
   );

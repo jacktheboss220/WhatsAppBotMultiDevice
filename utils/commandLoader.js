@@ -27,6 +27,20 @@ const ownerDetails = [];
 const aliasMap = new Map();
 const aliasesOf = (c) => aliasMap.get(c) || [c];
 
+// command name -> { desc, usage, example, needsArgs }; read by the central usage reply and `help <cmd>`
+const metaMap = new Map();
+const metaOf = (c) => metaMap.get(c);
+// `example` and `needsArgs` are optional exports of a command file. needsArgs: bare call (no text) gets this reply
+// instead of reaching the handler.
+const usageText = ({ usage, example, desc }, prefix) =>
+  `ℹ️ ${desc}\n*Usage:* \`${prefix}${usage}\`` + (example ? `\n*Example:* \`${prefix}${example}\`` : "");
+
+// Every command failure reads the same: what went wrong, then how to call it.
+const errorText = (why, meta, prefix) =>
+  `❌ ${why}` +
+  (meta?.usage ? `\n\n*Usage:* \`${prefix}${meta.usage}\`` : "") +
+  (meta?.example ? `\n*Example:* \`${prefix}${meta.example}\`` : "");
+
 const loadCommands = async (dirPath, commandsObj, cmdDetails) => {
   let filenames = await readdir(dirPath);
   for (const file of filenames) {
@@ -62,10 +76,24 @@ const loadCommands = async (dirPath, commandsObj, cmdDetails) => {
           continue;
         }
 
-        cmdDetails.push({ cmd: cmd_info.cmd, desc: cmd_info.desc, usage: cmd_info.usage });
+        // `hidden: true` commands still run but are left out of help, stats and the dashboard list
+        if (!cmd_info.hidden)
+          cmdDetails.push({
+            cmd: cmd_info.cmd,
+            desc: cmd_info.desc,
+            usage: cmd_info.usage,
+            example: cmd_info.example,
+          });
         for (let c of cmd_info.cmd) {
           commandsObj[c] = cmd_info.handler;
           aliasMap.set(c, cmd_info.cmd);
+          metaMap.set(c, {
+            desc: cmd_info.desc,
+            usage: cmd_info.usage,
+            example: cmd_info.example,
+            needsArgs: cmd_info.needsArgs,
+            quoted: cmd_info.quoted,
+          });
         }
       } catch (error) {
         console.error(`❌ Error loading ${file}:`, error.message);
@@ -113,6 +141,9 @@ export {
   commandsOwners,
   cmdToText,
   aliasesOf,
+  metaOf,
+  usageText,
+  errorText,
   commandsReadyPromise,
   commandsLoaded,
 };

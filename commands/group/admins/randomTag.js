@@ -24,7 +24,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
     else sendMessageWTyping(from, { text: message, mentions: [mention[random].id] });
   } catch (err) {
     console.error(err);
-    sendMessageWTyping(from, { text: err.toString() }, { quoted: msg });
+    sendMessageWTyping(from, { text: "❌ Something went wrong. Try again." }, { quoted: msg });
   }
 };
 

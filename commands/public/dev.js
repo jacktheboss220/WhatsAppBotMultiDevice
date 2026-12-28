@@ -7,6 +7,9 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
 │ *🔗 GitHub*
 │ github.com/jacktheboss220
 │
+│ *🤖 Bot Repo*
+│ github.com/jacktheboss220/WhatsAppBotMultiDevice
+│
 │ *☕ Support My Work*
 │ buymeacoffee.com/jacktheboss220
 │

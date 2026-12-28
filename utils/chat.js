@@ -11,7 +11,8 @@ const OLLAMA_MODEL = "wabot";
 const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
 const GEMINI_MODEL = "gemini-2.5-flash-lite";
 const NVIDIA_URL = "https://integrate.api.nvidia.com/v1/chat/completions";
-const NVIDIA_MODEL = "nvidia/nemotron-3-ultra-550b-a55b";
+// const NVIDIA_MODEL = "nvidia/nemotron-3-ultra-550b-a55b"; // hangs on the free tier (2026-12-18)
+const NVIDIA_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b";
 // Normal replies land in 1-5s; the free tier sometimes stalls a request for good, so fail over early.
 const NVIDIA_TIMEOUT_MS = 12000;
 const NVIDIA_RPM = 36; // the key allows 40/min; headroom for clock skew

@@ -12,28 +12,36 @@ const DialogDescription = DialogPrimitive.Description;
 const Overlay = React.forwardRef(({ className, ...props }, ref) => (
   <DialogPrimitive.Overlay
     ref={ref}
-    className={cn('fixed inset-0 z-[200] bg-black/60 backdrop-blur-[2px]', className)}
+    data-overlay
+    className={cn('fixed inset-0 z-[200] bg-black/50', className)}
     {...props}
   />
 ));
 
-const DialogContent = React.forwardRef(({ className, children, ...props }, ref) => (
+// Default: a right-hand side sheet. `centered` is a small top-centred panel (command palette).
+const DialogContent = React.forwardRef(({ className, children, centered = false, ...props }, ref) => (
   <DialogPrimitive.Portal>
     <Overlay />
     <DialogPrimitive.Content
       ref={ref}
       aria-describedby={undefined}
+      data-sheet={centered ? undefined : ''}
       className={cn(
-        'fixed left-1/2 top-1/2 z-[201] max-h-[88vh] w-[calc(100%-2rem)] max-w-[540px] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-line-hi bg-bg p-6 shadow-2xl',
+        'fixed z-[201] overflow-y-auto rounded-xl border border-line-hi bg-s1 shadow-2xl',
+        centered
+          ? 'left-1/2 top-[16%] w-[calc(100%-2rem)] max-w-[560px] -translate-x-1/2 overflow-hidden'
+          : 'inset-y-3 right-3 w-[calc(100%-1.5rem)] max-w-[540px] p-6',
         className,
       )}
       {...props}
     >
       {children}
-      <DialogPrimitive.Close className='absolute right-4 top-4 rounded-md p-1 text-muted transition-colors hover:bg-s3 hover:text-ink'>
-        <X className='size-4' />
-        <span className='sr-only'>Close</span>
-      </DialogPrimitive.Close>
+      {!centered && (
+        <DialogPrimitive.Close className='absolute right-4 top-4 rounded-full p-1.5 text-muted transition-colors hover:bg-s3 hover:text-ink'>
+          <X className='size-4' />
+          <span className='sr-only'>Close</span>
+        </DialogPrimitive.Close>
+      )}
     </DialogPrimitive.Content>
   </DialogPrimitive.Portal>
 ));

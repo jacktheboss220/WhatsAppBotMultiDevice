@@ -10,7 +10,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
     const gc_link = `https://chat.whatsapp.com/${gc_invite_code}`;
     sendMessageWTyping(from, { text: gc_link, detectLinks: true }, { quoted: msg });
   } catch (err) {
-    sendMessageWTyping(from, { text: err.toString() }, { quoted: msg });
+    sendMessageWTyping(from, { text: "❌ Something went wrong. Try again." }, { quoted: msg });
     console.error(err);
   }
 };

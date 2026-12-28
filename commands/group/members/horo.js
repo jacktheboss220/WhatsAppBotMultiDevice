@@ -61,13 +61,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
   let h_Low = args[0].toLowerCase();
   const lang = args[1]?.toLowerCase();
   if (lang && !LANGS[lang]) {
-    return sendMessageWTyping(
-      from,
-      {
-        text: `❌ Unknown language _${args[1]}_. Use *hindi* or *hinglish*, or leave it out for English.`,
-      },
-      { quoted: msg },
-    );
+    return msgInfoObj.fail(`Unknown language _${args[1]}_.`);
   }
 
   if (!Object.keys(signs).includes(h_Low)) {
@@ -102,11 +96,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
       })
       .catch((err) => {
         console.error(err);
-        sendMessageWTyping(
-          from,
-          { text: "❌ Failed to fetch horoscope. Try again." },
-          { quoted: msg },
-        );
+        msgInfoObj.fail("Couldn't get the horoscope. Try again.");
       });
   }
 };
@@ -115,5 +105,6 @@ export default () => ({
   cmd: ["horo", "horoscope"],
   desc: "Get today's horoscope for a zodiac sign, in English, Hindi or Hinglish.",
   usage: "horo <sign> [hindi|hinglish] | " + Object.keys(signs).join(", "),
+  example: "horo leo | horo aries hindi | horo pisces hinglish",
   handler,
 });

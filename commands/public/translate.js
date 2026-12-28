@@ -52,11 +52,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
   }
 
   if (!text)
-    return sendMessageWTyping(
-      from,
-      { text: `❌ Provide text or reply to a message to translate.` },
-      { quoted: msg },
-    );
+    return msgInfoObj.fail("No text to translate.");
 
   const toName = LANG_NAMES[targetLang] || targetLang.toUpperCase();
   try {
@@ -87,11 +83,7 @@ const handler = async (sock, msg, from, args, msgInfoObj) => {
     );
   } catch (err) {
     console.error("translate error:", err);
-    sendMessageWTyping(
-      from,
-      { text: `❌ Translation failed. Check the language code and try again.` },
-      { quoted: msg },
-    );
+    msgInfoObj.fail("Translation failed. Check the language code.");
   }
 };
 
@@ -99,5 +91,6 @@ export default () => ({
   cmd: ["tr", "translate"],
   desc: "Translate text into another language. Use a language code like en or hi.",
   usage: "tr <lang_code> <text> | reply to a message",
+  example: "tr hi good morning",
   handler,
 });

@@ -39,6 +39,9 @@ export const updateGroup = (jid, update) =>
 export const getGroupChatHistory = (jid, hours = 24) =>
   api.get(`/api/admin/groups/${encodeURIComponent(jid)}/chat-history?hours=${hours}`);
 
+export const getGroupMembers = (jid) =>
+  api.get(`/api/admin/groups/${encodeURIComponent(jid)}/members`);
+
 // Members
 export const getMembers = (params) => api.get(`/api/admin/members?${new URLSearchParams(params)}`);
 export const memberAction = (jid, action) =>

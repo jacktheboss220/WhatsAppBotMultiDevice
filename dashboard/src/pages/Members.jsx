@@ -55,7 +55,6 @@ const COLUMNS = [
 
 const LIMIT = 50;
 
-const TYPE_COLORS = ['#0ea5e9', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444'];
 
 const SKIP_FIELDS = new Set([
   'texttotal',
@@ -89,9 +88,9 @@ function MemberModal({ member, onClose, onAction, onDM }) {
           member.stickertotal || 0,
           member.pdftotal || 0,
         ],
-        backgroundColor: 'rgba(14,165,233,0.15)',
-        borderColor: '#0ea5e9',
-        pointBackgroundColor: TYPE_COLORS,
+        backgroundColor: t.accent + '26',
+        borderColor: t.accent,
+        pointBackgroundColor: [t.accent, t.success, t.warning, t.purple, t.danger],
         pointBorderColor: t.tooltip.backgroundColor,
         pointRadius: 4,
         pointHoverRadius: 6,
@@ -157,7 +156,7 @@ function MemberModal({ member, onClose, onAction, onDM }) {
             key={key}
             className='flex flex-col gap-[3px] bg-s2 border border-line rounded-md px-2.5 py-2'
           >
-            <span className='font-mono text-[0.62rem] font-semibold text-muted uppercase tracking-wide'>
+            <span className='font-mono text-[0.62rem] font-semibold text-muted'>
               {key}
             </span>
             <span className='font-mono text-[0.8rem] break-all'>{fmtVal(val)}</span>
@@ -340,7 +339,7 @@ export default function Members() {
                   onClick={() => setSelectedMember(m)}
                 >
                   <Td>
-                    <Jid>{m._id}</Jid>
+                    <Jid className='whitespace-nowrap'>{m._id}</Jid>
                   </Td>
                   <Td className='text-soft'>{m.username || '—'}</Td>
                   <Td>{m.totalmsg || 0}</Td>
@@ -356,7 +355,7 @@ export default function Members() {
                   </Td>
                   <Td>{(m.warning || []).length}</Td>
                   <Td>
-                    <div className='flex flex-wrap gap-[5px]' onClick={(e) => e.stopPropagation()}>
+                    <div className='flex gap-[5px] whitespace-nowrap' onClick={(e) => e.stopPropagation()}>
                       {m.isBlock ? (
                         <Btn variant='sm' onClick={() => handleAction(m._id, 'unblock')}>
                           Unblock

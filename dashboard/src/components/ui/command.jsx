@@ -10,9 +10,9 @@ const Command = React.forwardRef(({ className, ...props }, ref) => (
 
 const CommandDialog = ({ children, ...props }) => (
   <Dialog {...props}>
-    <DialogContent className='top-[20%] max-w-[560px] -translate-y-0 overflow-hidden p-0'>
+    <DialogContent centered>
       <DialogTitle className='sr-only'>Command palette</DialogTitle>
-      <Command className='[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[0.68rem] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-muted'>
+      <Command className='[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted'>
         {children}
       </Command>
     </DialogContent>
@@ -24,7 +24,7 @@ const CommandInput = React.forwardRef(({ className, ...props }, ref) => (
     <Search className='size-4 shrink-0 text-muted' />
     <CommandPrimitive.Input
       ref={ref}
-      className={cn('h-12 w-full bg-transparent text-sm text-ink outline-none placeholder:text-muted', className)}
+      className={cn('h-14 w-full bg-transparent text-sm text-ink outline-none placeholder:text-muted', className)}
       {...props}
     />
   </div>
@@ -40,7 +40,7 @@ const CommandGroup = (props) => <CommandPrimitive.Group {...props} />;
 const CommandItem = ({ className, ...props }) => (
   <CommandPrimitive.Item
     className={cn(
-      'flex cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-sm text-soft data-[selected=true]:bg-s2 data-[selected=true]:text-ink [&_svg]:size-4',
+      'flex cursor-pointer items-center gap-3 rounded-md px-3 py-2.5 text-sm text-soft data-[selected=true]:bg-s2 data-[selected=true]:text-ink [&_svg]:size-4',
       className,
     )}
     {...props}

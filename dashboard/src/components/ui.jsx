@@ -17,10 +17,12 @@ export const cx = cn;
 /* ── Layout ─────────────────────────────────────────────────────────────────── */
 export function PageHeader({ title, sub, children }) {
   return (
-    <div className='mb-6 flex flex-wrap items-start justify-between gap-3'>
+    <div className='mb-7 flex flex-wrap items-end justify-between gap-3'>
       <div>
-        <h2 className='text-xl font-semibold tracking-tight 2xl:text-2xl'>{title}</h2>
-        {sub && <p className='mt-1 text-[0.82rem] text-soft'>{sub}</p>}
+        <h2 className='text-2xl font-bold tracking-tight'>
+          {title}
+        </h2>
+        {sub && <p className='mt-1.5 text-[0.9rem] text-muted'>{sub}</p>}
       </div>
       {children && <div className='flex flex-wrap items-center gap-2'>{children}</div>}
     </div>
@@ -39,7 +41,7 @@ export function CardTitle({ children, sub, right }) {
   return (
     <div className='mb-4 flex items-center justify-between gap-2'>
       <div>
-        <p className='text-[0.92rem] font-semibold'>{children}</p>
+        <p className='text-[0.95rem] font-semibold'>{children}</p>
         {sub && <p className='mt-0.5 text-xs text-muted'>{sub}</p>}
       </div>
       {right}
@@ -48,14 +50,14 @@ export function CardTitle({ children, sub, right }) {
 }
 
 export function ChartTitle({ children }) {
-  return <p className='mb-4 text-[0.88rem] font-semibold'>{children}</p>;
+  return <p className='mb-4 text-[0.95rem] font-semibold'>{children}</p>;
 }
 
 export function SectionLabel({ children, className }) {
   return (
     <p
       className={cn(
-        'mb-2.5 mt-6 text-[0.7rem] font-semibold uppercase tracking-widest text-muted',
+        'mb-2 mt-7 text-[0.82rem] font-semibold text-soft',
         className,
       )}
     >
@@ -66,13 +68,11 @@ export function SectionLabel({ children, className }) {
 
 export function StatGrid({ children, className }) {
   return (
-    <div
-      className={cn(
-        'mb-6 grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(170px,1fr))]',
-        className,
-      )}
-    >
-      {children}
+    <div className={cn('mb-6 overflow-hidden rounded-xl border border-line bg-s1 shadow-card', className)}>
+      {/* cells draw right/bottom rules; the negative margin hides the outer ones */}
+      <div className='-mb-px -mr-px grid grid-cols-2 sm:grid-cols-[repeat(auto-fit,minmax(170px,1fr))]'>
+        {children}
+      </div>
     </div>
   );
 }
@@ -91,21 +91,15 @@ const STAT_ICONS = {
 export function StatCard({ icon, value, label, color = 'text-ink' }) {
   const Icon = STAT_ICONS[icon];
   return (
-    <ShCard className='flex items-center gap-3.5 px-[18px] py-4 transition hover:-translate-y-1 hover:border-line-hi'>
-      {icon && (
-        <span className='grid size-10 shrink-0 place-items-center rounded-lg bg-accent/10 text-accent'>
-          {Icon ? <Icon className='size-5' /> : <span className='text-xl'>{icon}</span>}
-        </span>
-      )}
-      <div className='min-w-0'>
-        <strong className={cn('block text-[1.45rem] font-semibold leading-none tabular-nums', color)}>
-          {value ?? '—'}
-        </strong>
-        <span className='mt-1.5 block text-[0.7rem] font-medium uppercase tracking-wider text-muted'>
-          {label}
-        </span>
-      </div>
-    </ShCard>
+    <div className='min-w-0 border-b border-r border-line px-5 py-4'>
+      <strong className={cn('block text-[2rem] font-semibold leading-none tracking-tight tabular-nums', color)}>
+        {value ?? '—'}
+      </strong>
+      <span className='mt-2 flex items-center gap-1.5 text-[0.78rem] text-muted'>
+        {icon && (Icon ? <Icon className='size-3.5 shrink-0' /> : <span>{icon}</span>)}
+        {label}
+      </span>
+    </div>
   );
 }
 
@@ -131,10 +125,10 @@ export function Chip({ active, children, ...p }) {
   return (
     <button
       className={cn(
-        'whitespace-nowrap rounded-full border px-3 py-[5px] text-xs font-medium transition',
+        'whitespace-nowrap rounded-full border px-3 py-1.5 text-[0.8rem] font-medium transition',
         active
-          ? 'border-accent/30 bg-accent/10 text-accent'
-          : 'border-line bg-s1 text-soft hover:bg-s2 hover:text-ink',
+          ? 'border-ink bg-ink text-bg'
+          : 'border-line bg-s1 text-soft hover:border-line-hi hover:text-ink',
       )}
       {...p}
     >
@@ -161,7 +155,7 @@ export function Badge({ tone = 'off', children, className }) {
   return (
     <ShBadge
       variant='secondary'
-      className={cn('rounded-full text-[0.67rem] uppercase tracking-wide', BADGE[tone], className)}
+      className={cn('text-xs', BADGE[tone], className)}
     >
       {children}
     </ShBadge>
@@ -183,7 +177,7 @@ export const Textarea = ({ className, ...p }) => (
 export function Field({ label, hint, children, className }) {
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
-      <Label className='text-[0.72rem] font-semibold uppercase tracking-wider text-soft'>
+      <Label className='text-xs font-medium text-soft'>
         {label}{' '}
         {hint && <span className='font-normal normal-case tracking-normal text-muted'>{hint}</span>}
       </Label>
@@ -195,8 +189,8 @@ export function Field({ label, hint, children, className }) {
 export function SearchInput({ className, ...p }) {
   return (
     <div className={cn('relative w-56 max-w-full 2xl:w-72', className)}>
-      <Search className='pointer-events-none absolute left-3 top-2.5 size-4 text-muted' />
-      <ShInput className='rounded-full pl-9' {...p} />
+      <Search className='pointer-events-none absolute left-3.5 top-2.5 size-4 text-muted' />
+      <ShInput className='pl-10' {...p} />
     </div>
   );
 }
@@ -212,10 +206,10 @@ export const Loading = () => (
     <Skeleton className='h-7 w-48' />
     <div className='grid grid-cols-2 gap-3 sm:grid-cols-4'>
       {[0, 1, 2, 3].map((i) => (
-        <Skeleton key={i} className='h-[74px] rounded-xl' />
+        <Skeleton key={i} className='h-[74px] rounded-lg' />
       ))}
     </div>
-    <Skeleton className='h-64 rounded-xl' />
+    <Skeleton className='h-64 rounded-lg' />
   </div>
 );
 export const Empty = ({ children }) => (
@@ -229,7 +223,7 @@ export function ErrorBox({ children, className }) {
   return (
     <div
       className={cn(
-        'rounded-md border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-[0.8rem] text-danger',
+        'rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-[0.82rem] text-danger',
         className,
       )}
     >
@@ -260,7 +254,7 @@ export const Jid = ({ children, className }) => (
 
 /* ── Table ──────────────────────────────────────────────────────────────────── */
 export const TableWrap = ({ children }) => (
-  <div className='overflow-auto rounded-2xl border border-line bg-s1 shadow-lg'>{children}</div>
+  <div className='overflow-auto rounded-xl border border-line bg-s1 shadow-card'>{children}</div>
 );
 export const Table = ({ children }) => (
   <table className='w-full min-w-[560px] border-collapse'>{children}</table>
@@ -268,7 +262,7 @@ export const Table = ({ children }) => (
 export const Th = ({ className, children, ...p }) => (
   <th
     className={cn(
-      'whitespace-nowrap bg-s2/60 px-4 py-3 text-left text-[0.68rem] font-semibold uppercase tracking-wider text-muted 2xl:text-xs',
+      'whitespace-nowrap border-b border-line px-5 py-3 text-left text-xs font-medium text-muted',
       className,
     )}
     {...p}
@@ -277,12 +271,12 @@ export const Th = ({ className, children, ...p }) => (
   </th>
 );
 export const Tr = ({ className, children, ...p }) => (
-  <tr className={cn('border-t border-line transition-colors hover:bg-s2/60', className)} {...p}>
+  <tr className={cn('border-t border-line/70 transition-colors first:border-t-0 hover:bg-s2/60', className)} {...p}>
     {children}
   </tr>
 );
 export const Td = ({ className, children, ...p }) => (
-  <td className={cn('px-4 py-2.5 align-middle text-[0.83rem] 2xl:text-[0.9rem]', className)} {...p}>
+  <td className={cn('px-5 py-3.5 align-middle text-[0.86rem] 2xl:text-[0.92rem]', className)} {...p}>
     {children}
   </td>
 );
